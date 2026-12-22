@@ -17,14 +17,14 @@
  */
 package io.sapl.compiler.index.smtdd;
 
-import io.sapl.api.model.BooleanExpression;
-import io.sapl.api.model.BooleanExpression.*;
+import io.sapl.api.model.BooleanFormula;
+import io.sapl.api.model.BooleanFormula.*;
 import io.sapl.api.model.Value;
 import io.sapl.compiler.expressions.CompilerOptions;
 import io.sapl.compiler.index.IndexSizeLimitExceededException;
-import io.sapl.compiler.index.smtdd.SmtddNode.BinaryDecision;
-import io.sapl.compiler.index.smtdd.SmtddNode.EqualityBranch;
-import io.sapl.compiler.index.smtdd.SmtddNode.Terminal;
+import io.sapl.compiler.index.smtdd.SmtddNode.PredicateNode;
+import io.sapl.compiler.index.smtdd.SmtddNode.GroupedComparisonNode;
+import io.sapl.compiler.index.smtdd.SmtddNode.TerminalNode;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -53,163 +53,162 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 class SmtddBuilderTests {
 
     @Nested
-    @DisplayName("equality branch structure")
-    class EqualityBranchTests {
+    @DisplayName("grouped comparison nodes")
+    class GroupedComparisonNodeTests {
 
         @Test
-        @DisplayName("two EQ predicates on same operand produce EqualityBranch root")
-        void whenTwoEqualitiesThenEqualityBranchRoot() {
-            val operand     = stubOperand(100L);
-            val formula0    = new And(new Atom(eqPredicate(operand, Value.of("a"))),
-                    new Atom(configurablePredicate(1L)));
-            val formula1    = new And(new Atom(eqPredicate(operand, Value.of("b"))),
-                    new Atom(configurablePredicate(2L)));
-            val expressions = List.<BooleanExpression>of(formula0, formula1);
+        @DisplayName("two == predicates on the same operand give a grouped comparison node as root")
+        void whenTwoConstantComparisonsThenGroupedComparisonNodeRoot() {
+            val operand  = stubOperand(100L);
+            val formula0 = new And(new Atom(eqPredicate(operand, Value.of("a"))), new Atom(configurablePredicate(1L)));
+            val formula1 = new And(new Atom(eqPredicate(operand, Value.of("b"))), new Atom(configurablePredicate(2L)));
+            val formulas = List.<BooleanFormula>of(formula0, formula1);
 
-            val root = buildSmtdd(expressions);
+            val root = buildSmtdd(formulas);
 
-            assertThat(root).isInstanceOf(EqualityBranch.class)
-                    .satisfies(n -> assertThat(((EqualityBranch) n).branches()).hasSize(2));
+            assertThat(root).isInstanceOf(GroupedComparisonNode.class)
+                    .satisfies(n -> assertThat(((GroupedComparisonNode) n).constantChildren()).hasSize(2));
         }
 
         @Test
-        @DisplayName("pure EQ predicates produce EqualityBranch with terminal leaves")
-        void whenPureEqualitiesThenTerminalLeaves() {
-            val operand     = stubOperand(100L);
-            val expressions = List.<BooleanExpression>of(new Atom(eqPredicate(operand, Value.of("a"))),
+        @DisplayName("formulas of grouped predicates only give a grouped comparison node with terminal nodes as children")
+        void whenOnlyGroupedPredicatesThenChildrenAreTerminalNodes() {
+            val operand  = stubOperand(100L);
+            val formulas = List.<BooleanFormula>of(new Atom(eqPredicate(operand, Value.of("a"))),
                     new Atom(eqPredicate(operand, Value.of("b"))));
 
-            val root = buildSmtdd(expressions);
+            val root = buildSmtdd(formulas);
 
-            assertThat(root).isInstanceOf(EqualityBranch.class);
-            // All branch children should be terminals (no binary predicates)
-            val branch = (EqualityBranch) root;
-            assertThat(branch.branches().values()).allSatisfy(child -> assertThat(child).isInstanceOf(Terminal.class));
+            assertThat(root).isInstanceOf(GroupedComparisonNode.class);
+            // All constant children are terminal nodes (there is no ungrouped predicate)
+            val groupNode = (GroupedComparisonNode) root;
+            assertThat(groupNode.constantChildren().values())
+                    .allSatisfy(child -> assertThat(child).isInstanceOf(TerminalNode.class));
         }
 
         @Test
-        @DisplayName("multiple equality groups produce nested EqualityBranch levels")
-        void whenMultipleGroupsThenNestedBranches() {
-            val operandA    = stubOperand(100L);
-            val operandB    = stubOperand(200L);
-            val expressions = List.<BooleanExpression>of(
+        @DisplayName("several constant comparison groups give nested grouped comparison nodes")
+        void whenSeveralGroupsThenNestedGroupedComparisonNodes() {
+            val operandA = stubOperand(100L);
+            val operandB = stubOperand(200L);
+            val formulas = List.<BooleanFormula>of(
                     new And(new Atom(eqPredicate(operandA, Value.of("a"))),
                             new Atom(eqPredicate(operandB, Value.of("x")))),
                     new And(new Atom(eqPredicate(operandA, Value.of("b"))),
                             new Atom(eqPredicate(operandB, Value.of("y")))));
 
-            val root = buildSmtdd(expressions);
+            val root = buildSmtdd(formulas);
 
-            assertThat(root).isInstanceOf(EqualityBranch.class);
-            // At least one child branch should be another EqualityBranch (nested)
-            val outerBranch = (EqualityBranch) root;
-            assertThat(outerBranch.branches().values()).anyMatch(EqualityBranch.class::isInstance);
+            assertThat(root).isInstanceOf(GroupedComparisonNode.class);
+            // At least one constant child is another grouped comparison node
+            val outerGroupNode = (GroupedComparisonNode) root;
+            assertThat(outerGroupNode.constantChildren().values()).anyMatch(GroupedComparisonNode.class::isInstance);
         }
     }
 
     @Nested
-    @DisplayName("binary subtree fallback")
-    class BinarySubtreeTests {
+    @DisplayName("formula diagrams without a group")
+    class UngroupedPredicateTests {
 
         @Test
-        @DisplayName("single formula without equality group produces binary BDD")
-        void whenSingleFormulaThenBinaryBdd() {
-            val expressions = List.<BooleanExpression>of(new Atom(configurablePredicate(1L)));
+        @DisplayName("a single formula without a group gives its formula diagram")
+        void whenSingleFormulaThenFormulaDiagram() {
+            val formulas = List.<BooleanFormula>of(new Atom(configurablePredicate(1L)));
 
-            val root = buildSmtdd(expressions);
+            val root = buildSmtdd(formulas);
 
-            assertThat(root).isInstanceOf(BinaryDecision.class);
+            assertThat(root).isInstanceOf(PredicateNode.class);
         }
 
         @Test
-        @DisplayName("formulas without groupable predicates merge as binary BDD")
-        void whenNoEqualityPredicatesThenBinaryMerge() {
-            val expressions = List.<BooleanExpression>of(new Atom(configurablePredicate(1L)),
+        @DisplayName("the formula diagrams of formulas without constant comparisons are merged")
+        void whenNoConstantComparisonsThenFormulaDiagramsMerged() {
+            val formulas = List.<BooleanFormula>of(new Atom(configurablePredicate(1L)),
                     new Atom(configurablePredicate(2L)));
 
-            val root = buildSmtdd(expressions);
+            val root = buildSmtdd(formulas);
 
-            assertThat(root).isNotInstanceOf(EqualityBranch.class);
+            assertThat(root).isNotInstanceOf(GroupedComparisonNode.class);
         }
     }
 
     @Nested
-    @DisplayName("NE (!=) compaction")
-    class NeCompactionTests {
+    @DisplayName("!= predicates")
+    class NePredicateTests {
 
         @Test
-        @DisplayName("NE formula routed to all branches except excluded constant")
-        void whenNePredicateThenExcludedFromOneBranch() {
+        @DisplayName("a formula with != is a candidate formula of every child except that of its excluded constant")
+        void whenNePredicateThenNoCandidateOfTheChildOfItsConstant() {
             val operand = stubOperand(100L);
-            // f0: == "a", f1: != "a" (should appear in "b" branch but not "a")
-            val expressions = List.<BooleanExpression>of(new Atom(eqPredicate(operand, Value.of("a"))),
+            // f0: == "a", f1: != "a" (a candidate formula of child "b" but not of child "a")
+            val formulas = List.<BooleanFormula>of(new Atom(eqPredicate(operand, Value.of("a"))),
                     new Atom(nePredicate(operand, Value.of("a"))), new Atom(eqPredicate(operand, Value.of("b"))));
 
-            val root = buildSmtdd(expressions);
+            val root = buildSmtdd(formulas);
 
-            assertThat(root).isInstanceOf(EqualityBranch.class);
+            assertThat(root).isInstanceOf(GroupedComparisonNode.class);
         }
     }
 
     @Nested
-    @DisplayName("boolean expression variants")
-    class BooleanExpressionTests {
+    @DisplayName("boolean formula variants")
+    class BooleanFormulaTests {
 
         @Test
-        @DisplayName("NOT expression produces negated binary BDD")
-        void whenNotExpressionThenNegatedBdd() {
-            val expressions = List.<BooleanExpression>of(new Not(new Atom(configurablePredicate(1L))),
+        @DisplayName("a NOT formula gives the negated formula diagram")
+        void whenNotFormulaThenNegatedFormulaDiagram() {
+            val formulas = List.<BooleanFormula>of(new Not(new Atom(configurablePredicate(1L))),
                     new Atom(configurablePredicate(2L)));
 
-            val root = buildSmtdd(expressions);
+            val root = buildSmtdd(formulas);
 
-            assertThat(root).isNotInstanceOf(Terminal.class);
+            assertThat(root).isNotInstanceOf(TerminalNode.class);
         }
 
         @Test
-        @DisplayName("OR expression merges branches")
-        void whenOrExpressionThenMerged() {
-            val expressions = List.<BooleanExpression>of(
+        @DisplayName("an OR formula gives one formula diagram over its operands")
+        void whenOrFormulaThenOneFormulaDiagram() {
+            val formulas = List.<BooleanFormula>of(
                     new Or(new Atom(configurablePredicate(1L)), new Atom(configurablePredicate(2L))),
                     new Atom(configurablePredicate(3L)));
 
-            val root = buildSmtdd(expressions);
+            val root = buildSmtdd(formulas);
 
-            assertThat(root).isNotInstanceOf(Terminal.class);
+            assertThat(root).isNotInstanceOf(TerminalNode.class);
         }
 
         @Test
-        @DisplayName("constant TRUE formula produces matched terminal")
+        @DisplayName("a constant TRUE formula gives a terminal node with the formula matched")
         void whenConstantTrueThenMatched() {
-            val expressions = List.<BooleanExpression>of(new Constant(true));
+            val formulas = List.<BooleanFormula>of(new Constant(true));
 
-            val root = buildSmtdd(expressions);
-            assertThat(root).isInstanceOf(Terminal.class)
-                    .satisfies(r -> assertThat(((Terminal) r).matched().get(0)).isTrue());
+            val root = buildSmtdd(formulas);
+            assertThat(root).isInstanceOf(TerminalNode.class)
+                    .satisfies(r -> assertThat(((TerminalNode) r).matchedFormulas().get(0)).isTrue());
         }
 
         @Test
         @DisplayName("De Morgan: NOT(a AND b) builds correctly")
         void whenNotAndThenDeMorgan() {
-            val expressions = List.<BooleanExpression>of(
+            val formulas = List.<BooleanFormula>of(
                     new Not(new And(new Atom(configurablePredicate(1L)), new Atom(configurablePredicate(2L)))),
                     new Atom(configurablePredicate(3L)));
 
-            val root = buildSmtdd(expressions);
+            val root = buildSmtdd(formulas);
 
-            assertThat(root).isNotInstanceOf(Terminal.class);
+            assertThat(root).isNotInstanceOf(TerminalNode.class);
         }
 
         @Test
         @DisplayName("De Morgan: NOT(a OR b) builds correctly")
         void whenNotOrThenDeMorgan() {
-            val expressions = List.<BooleanExpression>of(
+            val formulas = List.<BooleanFormula>of(
                     new Not(new Or(new Atom(configurablePredicate(1L)), new Atom(configurablePredicate(2L)))),
                     new Atom(configurablePredicate(3L)));
 
-            val root = buildSmtdd(expressions);
+            val root = buildSmtdd(formulas);
 
-            assertThat(root).isNotInstanceOf(Terminal.class);
+            assertThat(root).isNotInstanceOf(TerminalNode.class);
         }
     }
 
@@ -220,14 +219,14 @@ class SmtddBuilderTests {
         @Test
         @DisplayName("exceeding maxIndexNodes throws IndexSizeLimitExceededException")
         void whenNodeLimitExceededThenThrows() {
-            // Two formulas with distinct binary predicates forces merge, creating
-            // new nodes. A limit of 1 is immediately exceeded.
-            val expressions          = List.<BooleanExpression>of(new Atom(configurablePredicate(1L)),
+            // Two formulas with distinct ungrouped predicates force a merge, which
+            // creates new nodes. A limit of 1 is immediately exceeded.
+            val formulas             = List.<BooleanFormula>of(new Atom(configurablePredicate(1L)),
                     new Atom(configurablePredicate(2L)));
-            val predicatesPerFormula = extractPredicates(expressions);
+            val predicatesPerFormula = extractPredicates(formulas);
             val analysis             = SemanticVariableOrder.analyze(predicatesPerFormula);
 
-            assertThatThrownBy(() -> SmtddBuilder.build(analysis, expressions, 1, DEPTH_LIMIT))
+            assertThatThrownBy(() -> SmtddBuilder.build(analysis, formulas, 1, DEPTH_LIMIT))
                     .isInstanceOf(IndexSizeLimitExceededException.class);
         }
     }
@@ -238,27 +237,26 @@ class SmtddBuilderTests {
 
         private static final int LIMIT = 3;
 
-        private static SmtddNode buildWithinDepth(List<BooleanExpression> expressions) {
-            val analysis = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            return SmtddBuilder.build(analysis, expressions, 0, LIMIT);
+        private static SmtddNode buildWithinDepth(List<BooleanFormula> formulas) {
+            val analysis = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            return SmtddBuilder.build(analysis, formulas, 0, LIMIT);
         }
 
-        private static BooleanExpression conjunctionOf(long... hashes) {
+        private static BooleanFormula conjunctionOf(long... hashes) {
             return new And(LongStream.of(hashes).mapToObj(SmtddBuilderTests::atom).toList());
         }
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
         @DisplayName("a diagram that decides more predicates than the limit is refused")
-        void whenADiagramDecidesMorePredicatesThanTheLimitThenItIsRefused(String name,
-                List<BooleanExpression> expressions) {
-            assertThatThrownBy(() -> buildWithinDepth(expressions)).isInstanceOf(IndexSizeLimitExceededException.class);
+        void whenADiagramDecidesMorePredicatesThanTheLimitThenItIsRefused(String name, List<BooleanFormula> formulas) {
+            assertThatThrownBy(() -> buildWithinDepth(formulas)).isInstanceOf(IndexSizeLimitExceededException.class);
         }
 
         static Stream<Arguments> whenADiagramDecidesMorePredicatesThanTheLimitThenItIsRefused() {
             return Stream.of(arguments("one formula over four predicates", List.of(conjunctionOf(1L, 2L, 3L, 4L))),
                     arguments("a negated formula over four predicates",
-                            List.<BooleanExpression>of(new Not(new Or(atom(1L), atom(2L), atom(3L), atom(4L))))),
+                            List.<BooleanFormula>of(new Not(new Or(atom(1L), atom(2L), atom(3L), atom(4L))))),
                     arguments("two formulas that share no predicate and have four together",
                             List.of(conjunctionOf(1L, 2L), conjunctionOf(3L, 4L))));
         }
@@ -267,20 +265,20 @@ class SmtddBuilderTests {
         @ParameterizedTest(name = "{0}")
         @DisplayName("a diagram that decides as many predicates as the limit is built")
         void whenNoDiagramDecidesMorePredicatesThanTheLimitThenTheIndexIsBuilt(String name,
-                List<BooleanExpression> expressions) {
-            assertThat(buildWithinDepth(expressions)).isNotSameAs(SmtddUniqueTable.EMPTY);
+                List<BooleanFormula> formulas) {
+            assertThat(buildWithinDepth(formulas)).isNotSameAs(SmtddUniqueTable.EMPTY);
         }
 
         static Stream<Arguments> whenNoDiagramDecidesMorePredicatesThanTheLimitThenTheIndexIsBuilt() {
             val operand = stubOperand(100L);
             return Stream.of(arguments("one formula over three predicates", List.of(conjunctionOf(1L, 2L, 3L))),
                     arguments("a formula that repeats its three predicates",
-                            List.<BooleanExpression>of(new And(atom(1L), atom(2L), atom(3L), new Not(atom(1L)),
+                            List.<BooleanFormula>of(new And(atom(1L), atom(2L), atom(3L), new Not(atom(1L)),
                                     new Or(atom(2L), atom(3L))))),
                     arguments("two formulas that share their three predicates",
                             List.of(conjunctionOf(1L, 2L, 3L), conjunctionOf(3L, 2L))),
-                    arguments("four predicates split over the branches of an equality",
-                            List.<BooleanExpression>of(
+                    arguments("four predicates split over the children of a grouped comparison node",
+                            List.<BooleanFormula>of(
                                     new And(new Atom(eqPredicate(operand, Value.of("a"))), atom(1L), atom(2L)),
                                     new And(new Atom(eqPredicate(operand, Value.of("b"))), atom(3L), atom(4L)))));
         }
@@ -294,15 +292,15 @@ class SmtddBuilderTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
-        @DisplayName("a formula over many predicates gets one decision per predicate")
-        void whenAFormulaCombinesManyPredicatesThenTheDiagramHasOneDecisionPerPredicate(String name,
-                BooleanExpression formula) {
+        @DisplayName("a formula over many predicates gets one predicate node per predicate")
+        void whenAFormulaCombinesManyPredicatesThenTheDiagramHasOnePredicateNodePerPredicate(String name,
+                BooleanFormula formula) {
             val root = assertTimeoutPreemptively(Duration.ofSeconds(20), () -> buildSmtdd(List.of(formula)));
 
-            assertThat(decisionsBelow(root)).hasSize(WIDTH);
+            assertThat(predicateNodesBelow(root)).hasSize(WIDTH);
         }
 
-        static Stream<Arguments> whenAFormulaCombinesManyPredicatesThenTheDiagramHasOneDecisionPerPredicate() {
+        static Stream<Arguments> whenAFormulaCombinesManyPredicatesThenTheDiagramHasOnePredicateNodePerPredicate() {
             val rising  = LongStream.rangeClosed(1, WIDTH).mapToObj(SmtddBuilderTests::atom).toList();
             val falling = rising.reversed();
             return Stream.of(arguments("alternatives in the order of their levels", new Or(rising)),
@@ -318,25 +316,26 @@ class SmtddBuilderTests {
 
     private static final int DEPTH_LIMIT = CompilerOptions.DEFAULTS.maxIndexDepth();
 
-    private static BooleanExpression atom(long hash) {
+    private static BooleanFormula atom(long hash) {
         return new Atom(configurablePredicate(hash));
     }
 
-    private static Set<BinaryDecision> decisionsBelow(SmtddNode root) {
-        val decisions = Collections.<BinaryDecision>newSetFromMap(new IdentityHashMap<>());
-        val pending   = new ArrayDeque<SmtddNode>(List.of(root));
+    private static Set<PredicateNode> predicateNodesBelow(SmtddNode root) {
+        val predicateNodes = Collections.<PredicateNode>newSetFromMap(new IdentityHashMap<>());
+        val pending        = new ArrayDeque<SmtddNode>(List.of(root));
         while (!pending.isEmpty()) {
-            if (pending.pop() instanceof BinaryDecision decision && decisions.add(decision)) {
-                pending.addAll(List.of(decision.trueChild(), decision.falseChild(), decision.errorChild()));
+            if (pending.pop() instanceof PredicateNode predicateNode && predicateNodes.add(predicateNode)) {
+                pending.addAll(
+                        List.of(predicateNode.trueChild(), predicateNode.falseChild(), predicateNode.errorChild()));
             }
         }
-        return decisions;
+        return predicateNodes;
     }
 
-    private static SmtddNode buildSmtdd(List<BooleanExpression> expressions) {
-        val predicatesPerFormula = extractPredicates(expressions);
+    private static SmtddNode buildSmtdd(List<BooleanFormula> formulas) {
+        val predicatesPerFormula = extractPredicates(formulas);
         val analysis             = SemanticVariableOrder.analyze(predicatesPerFormula);
-        return SmtddBuilder.build(analysis, expressions, 0, DEPTH_LIMIT);
+        return SmtddBuilder.build(analysis, formulas, 0, DEPTH_LIMIT);
     }
 
 }

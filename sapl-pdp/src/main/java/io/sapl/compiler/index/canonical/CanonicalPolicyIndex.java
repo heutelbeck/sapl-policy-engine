@@ -66,7 +66,7 @@ public class CanonicalPolicyIndex implements PolicyIndex {
 
     /**
      * Creates an index from compiled documents. Partitions documents by
-     * applicability type, extracts Boolean expressions from pure operators,
+     * applicability type, takes the formulas of the pure operators,
      * normalizes to DNF, and builds the index data structures.
      *
      * @param documents the compiled documents to index
@@ -99,7 +99,7 @@ public class CanonicalPolicyIndex implements PolicyIndex {
             case BooleanValue ignored       -> { /* constant false, drop */ }
             case ErrorValue error           -> alwaysErrorMatches.add(new PolicyMatches.ErrorMatch(document, error));
             case PureOperator pureOp        -> {
-                val formula = DnfNormalizer.normalizeKleene(pureOp.booleanExpression(), maxClauses);
+                val formula = DnfNormalizer.normalizeKleene(pureOp.booleanFormula(), maxClauses);
                 formulaToDocuments.computeIfAbsent(formula, k -> new ArrayList<>()).add(document);
             }
             default                         ->

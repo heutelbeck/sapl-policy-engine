@@ -18,7 +18,7 @@
 package io.sapl.compiler.index.smtdd;
 
 import io.sapl.api.model.*;
-import io.sapl.api.model.BooleanExpression.*;
+import io.sapl.api.model.BooleanFormula.*;
 import io.sapl.ast.BinaryOperatorType;
 import io.sapl.compiler.expressions.BinaryOperationCompiler.BinaryPureValue;
 import io.sapl.compiler.expressions.BinaryOperationCompiler.BinaryValuePure;
@@ -41,11 +41,11 @@ class SmtddTestFixtures {
     public static final Map<Long, Value> OPERATOR_RESULTS = new ConcurrentHashMap<>();
 
     public static IndexPredicate eqPredicate(PureOperator operand, Value constant) {
-        val hash             = operand.semanticHash() * 31 + constant.hashCode();
-        val equalityOperator = new BinaryPureValue(BinaryOperatorType.EQ,
+        val hash       = operand.semanticHash() * 31 + constant.hashCode();
+        val eqOperator = new BinaryPureValue(BinaryOperatorType.EQ,
                 (leftVal, rightVal, loc) -> leftVal.equals(rightVal) ? Value.TRUE : Value.FALSE, operand, constant,
                 TEST_LOCATION, operand.isDependingOnSubscription(), false);
-        return new IndexPredicate(hash, equalityOperator);
+        return new IndexPredicate(hash, eqOperator);
     }
 
     public static IndexPredicate nePredicate(PureOperator operand, Value constant) {
@@ -136,18 +136,18 @@ class SmtddTestFixtures {
         };
     }
 
-    public static List<List<IndexPredicate>> extractPredicates(List<BooleanExpression> expressions) {
+    public static List<List<IndexPredicate>> extractPredicates(List<BooleanFormula> formulas) {
         val result = new ArrayList<List<IndexPredicate>>();
-        for (val expression : expressions) {
+        for (val formula : formulas) {
             val predicates = new ArrayList<IndexPredicate>();
-            collectPredicates(expression, predicates);
+            collectPredicates(formula, predicates);
             result.add(predicates);
         }
         return result;
     }
 
-    static void collectPredicates(BooleanExpression expression, List<IndexPredicate> result) {
-        switch (expression) {
+    static void collectPredicates(BooleanFormula formula, List<IndexPredicate> result) {
+        switch (formula) {
         case Constant ignored    -> {}
         case Atom(var predicate) -> {
             if (!result.contains(predicate)) {

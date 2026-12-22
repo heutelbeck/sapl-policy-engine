@@ -164,15 +164,14 @@ public non-sealed interface PureOperator extends CompiledExpression {
     }
 
     /**
-     * Returns the Boolean expression structure of this operator for the
-     * policy index. Boolean operators (AND, OR, NOT) override this to expose
-     * their structure. All other operators inherit the default, which returns
-     * an opaque atomic predicate.
+     * Returns the formula of this operator for the policy index. Boolean
+     * operators (AND, OR, NOT) override this to expose their structure. All
+     * other operators inherit the default, which returns an atomic predicate.
      *
-     * @return the Boolean expression representation
+     * @return the formula of this operator
      */
-    default BooleanExpression booleanExpression() {
-        return new BooleanExpression.Atom(new IndexPredicate(semanticHash(), this));
+    default BooleanFormula booleanFormula() {
+        return new BooleanFormula.Atom(new IndexPredicate(semanticHash(), this));
     }
 
 }

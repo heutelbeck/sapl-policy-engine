@@ -57,13 +57,12 @@ import lombok.val;
  * and error matches as naive. This is the fast, index-level companion to the
  * benchmark's end-to-end decision-agreement test: it builds policies through
  * the
- * real compiler (so conditions decompose and equality predicates group exactly
+ * real compiler (so conditions decompose and constant comparisons group exactly
  * as in production) and deliberately stresses the corners a realistic generator
  * does not reliably hit.
  * <p>
- * Conditions are drawn from a shared operand pool so equality predicates
- * collapse
- * into multi-way branches: {@code subject.rN == "vK"},
+ * Conditions are drawn from a shared operand pool so constant comparisons form
+ * constant comparison groups: {@code subject.rN == "vK"},
  * {@code subject.rN in [..]},
  * and {@code subject.rN != "vK"} over the same operands with different values,
  * decomposed {@code ||} over those, a division predicate that can error, and a
@@ -71,7 +70,7 @@ import lombok.val;
  * operand to a matching value, a non-matching value, an error, undefined, or a
  * type mismatch. Naive is the oracle.
  */
-@DisplayName("Index backends agree with naive over a decomposed, equality-grouped corpus")
+@DisplayName("Index backends agree with naive over a corpus of decomposed conditions and constant comparison groups")
 class IndexDifferentialTests {
 
     // Quick smoke size by default. Full corpus under the it profile
@@ -79,11 +78,11 @@ class IndexDifferentialTests {
     private static final boolean FULL_TESTS         = Boolean.getBoolean("sapl.fullTests");
     private static final int     POLICY_COUNT       = FULL_TESTS ? 80 : 12;
     private static final int     SUBSCRIPTION_COUNT = FULL_TESTS ? 60 : 10;
-    private static final int[]   STRING_OPERANDS    = { 1, 2, 3, 4 };  // subject.rN, equality-grouped
+    private static final int[]   STRING_OPERANDS    = { 1, 2, 3, 4 };  // subject.rN, grouped
     private static final int[]   NUMBER_OPERANDS    = { 1, 2, 3 };     // subject.nN, division (can error)
     private static final int[]   BOOL_OPERANDS      = { 1, 2, 3 };     // subject.bN, bare (can be
                                                                        // undefined/non-Boolean)
-    private static final String  VALUES             = "vw";            // equality constants v0..v2 are "v","w","x"
+    private static final String  VALUES             = "vw";            // constants v0..v2 are "v","w","x"
 
     private static final List<CompiledDocument> CORPUS = buildCorpus();
     private static final NaivePolicyIndex       NAIVE  = NaivePolicyIndex.create(CORPUS);
@@ -98,10 +97,10 @@ class IndexDifferentialTests {
         val ctx   = subscriptionContext(wrap(subjectJson));
         val naive = NAIVE.matchKleene(ctx);
         val canon = CANON.matchKleene(ctx);
-        assertThat(matchedKleene(canon)).as("canonical true matches | subscription %d", index)
-                .isEqualTo(matchedKleene(naive));
-        assertThat(erroredKleene(canon)).as("canonical error matches | subscription %d", index)
-                .isEqualTo(erroredKleene(naive));
+        assertThat(trueMatchesKleene(canon)).as("canonical true matches | subscription %d", index)
+                .isEqualTo(trueMatchesKleene(naive));
+        assertThat(errorMatchesKleene(canon)).as("canonical error matches | subscription %d", index)
+                .isEqualTo(errorMatchesKleene(naive));
     }
 
     @MethodSource("subscriptions")
@@ -111,10 +110,10 @@ class IndexDifferentialTests {
         val ctx   = subscriptionContext(wrap(subjectJson));
         val naive = NAIVE.matchKleene(ctx);
         val smtdd = SMTDD.matchKleene(ctx);
-        assertThat(matchedKleene(smtdd)).as("smtdd true matches | subscription %d", index)
-                .isEqualTo(matchedKleene(naive));
-        assertThat(erroredKleene(smtdd)).as("smtdd error matches | subscription %d", index)
-                .isEqualTo(erroredKleene(naive));
+        assertThat(trueMatchesKleene(smtdd)).as("smtdd true matches | subscription %d", index)
+                .isEqualTo(trueMatchesKleene(naive));
+        assertThat(errorMatchesKleene(smtdd)).as("smtdd error matches | subscription %d", index)
+                .isEqualTo(errorMatchesKleene(naive));
     }
 
     @MethodSource("subscriptions")
@@ -131,10 +130,10 @@ class IndexDifferentialTests {
             int subscription) {
         val direct    = index.matchKleene(ctx);
         val collected = collectKleeneWhile(index, ctx);
-        assertThat(matchedKleene(collected)).as("%s while true matches | subscription %d", label, subscription)
-                .isEqualTo(matchedKleene(direct));
-        assertThat(erroredKleene(collected)).as("%s while error matches | subscription %d", label, subscription)
-                .isEqualTo(erroredKleene(direct));
+        assertThat(trueMatchesKleene(collected)).as("%s while true matches | subscription %d", label, subscription)
+                .isEqualTo(trueMatchesKleene(direct));
+        assertThat(errorMatchesKleene(collected)).as("%s while error matches | subscription %d", label, subscription)
+                .isEqualTo(errorMatchesKleene(direct));
     }
 
     private static PolicyMatches collectKleeneWhile(PolicyIndex index, EvaluationContext ctx) {
@@ -197,7 +196,7 @@ class IndexDifferentialTests {
     }
 
     @ParameterizedTest(name = "{0} with role {1} is applicable: {2}")
-    @DisplayName("every equality condition on the same operand must hold for the policy to be applicable")
+    @DisplayName("every == condition on the same operand must hold for the policy to be applicable")
     @CsvSource(delimiter = '|', textBlock = """
             subject.role == "doctor"; subject.role == "nurse";                       | doctor | false
             subject.role == "doctor"; subject.role == "nurse";                       | nurse  | false
@@ -214,8 +213,8 @@ class IndexDifferentialTests {
             {"doctor":true} has subject.role; {"nurse":true} has subject.role;       | doctor | false
             {"doctor":true} has subject.role; subject.role == "nurse";               | doctor | false
             """)
-    void whenAConjunctionHoldsSeveralEqualitiesOnOneOperandThenIndexesRequireAllOfThem(String body, String role,
-            boolean applicable) {
+    void whenAConjunctionHoldsSeveralConstantComparisonsOnOneOperandThenIndexesRequireAllOfThem(String body,
+            String role, boolean applicable) {
         val documents = policies("policy \"p\" permit " + body);
         val ctx       = subscriptionContext(wrap("{\"role\": \"%s\"}".formatted(role)));
         assertIndexesClassify(documents, ctx, applicable ? Set.of("p") : Set.of(), Set.of());
@@ -237,7 +236,7 @@ class IndexDifferentialTests {
     }
 
     @ParameterizedTest(name = "subject {0}")
-    @DisplayName("a has condition keeps its key type error beside equality conditions on the same operand")
+    @DisplayName("a has condition keeps its key type error beside == conditions on the same operand")
     @CsvSource(delimiter = '|', textBlock = """
             {}                | visitor           |
             {"key":3}         | badge             | directory
@@ -246,8 +245,8 @@ class IndexDifferentialTests {
             {"key":"staff"}   | directory,visitor |
             {"key":"unknown"} | visitor           |
             """)
-    void whenKeyMembershipSharesAnOperandWithEqualityThenEachPolicyKeepsItsOwnResult(String subject, String applicable,
-            String failing) {
+    void whenKeyMembershipSharesAnOperandWithConstantComparisonThenEachPolicyKeepsItsOwnResult(String subject,
+            String applicable, String failing) {
         val documents = policies("""
                 policy "directory" permit {"operator":true,"staff":false} has subject.key;
                 """, """
@@ -266,7 +265,7 @@ class IndexDifferentialTests {
 
     private record Classification(Set<String> applicable, Set<String> failing) {
         static Classification of(PolicyMatches matches) {
-            return new Classification(matchedKleene(matches), erroredKleene(matches));
+            return new Classification(trueMatchesKleene(matches), errorMatchesKleene(matches));
         }
     }
 
@@ -324,32 +323,32 @@ class IndexDifferentialTests {
     class KleeneContract {
 
         @Test
-        @DisplayName("an undefined operand makes every equality on it false, not an error")
-        void whenOperandUndefinedThenAllEqualitiesFalse() {
+        @DisplayName("an undefined operand makes every == condition on it false, not an error")
+        void whenOperandUndefinedThenAllConstantComparisonsFalse() {
             val documents = policies("policy \"a\" permit subject.r1 == \"v\";",
                     "policy \"b\" permit subject.r1 == \"w\";", "policy \"c\" permit subject.r1 != \"v\";");
             val ctx       = subscriptionContext(wrap("{}"));
-            assertThat(matchedKleene(NaivePolicyIndex.create(documents).matchKleene(ctx))).containsExactly("c");
+            assertThat(trueMatchesKleene(NaivePolicyIndex.create(documents).matchKleene(ctx))).containsExactly("c");
             assertAgreesWithNaiveKleene("undefined operand", documents, ctx);
         }
 
         @Test
-        @DisplayName("a matching value selects exactly the matching equality branch")
-        void whenOperandMatchesThenOnlyThatBranchMatches() {
+        @DisplayName("a value of the operand matches exactly the policies that compare it with that constant")
+        void whenOperandEqualsConstantThenOnlyPoliciesOfThatConstantMatch() {
             val documents = policies("policy \"a\" permit subject.r1 == \"v\";",
                     "policy \"b\" permit subject.r1 == \"w\";", "policy \"c\" permit subject.r1 in [\"w\", \"x\"];");
             val ctx       = subscriptionContext(wrap("{\"r1\": \"w\"}"));
-            assertThat(matchedKleene(NaivePolicyIndex.create(documents).matchKleene(ctx)))
+            assertThat(trueMatchesKleene(NaivePolicyIndex.create(documents).matchKleene(ctx)))
                     .containsExactlyInAnyOrder("b", "c");
             assertAgreesWithNaiveKleene("matching value", documents, ctx);
         }
 
         @Test
-        @DisplayName("a true equality dominates an erroring division in a decomposed OR")
-        void whenOrHasTrueEqualityAndErrorThenMatches() {
+        @DisplayName("a true == condition dominates an erroring division in a decomposed OR")
+        void whenOrHasTrueConstantComparisonAndErrorThenMatches() {
             val documents = policies("policy \"p\" permit (10 / subject.n1 > 0) || subject.r1 == \"v\";");
             val ctx       = subscriptionContext(wrap("{\"n1\": 0, \"r1\": \"v\"}"));
-            assertThat(matchedKleene(NaivePolicyIndex.create(documents).matchKleene(ctx))).containsExactly("p");
+            assertThat(trueMatchesKleene(NaivePolicyIndex.create(documents).matchKleene(ctx))).containsExactly("p");
             assertAgreesWithNaiveKleene("true dominates error in OR", documents, ctx);
         }
 
@@ -358,7 +357,7 @@ class IndexDifferentialTests {
         void whenOrHasErrorAndNoDominatorThenErrorMatch() {
             val documents = policies("policy \"p\" permit (10 / subject.n1 > 0) || subject.r1 == \"v\";");
             val ctx       = subscriptionContext(wrap("{\"n1\": 0, \"r1\": \"other\"}"));
-            assertThat(erroredKleene(NaivePolicyIndex.create(documents).matchKleene(ctx))).containsExactly("p");
+            assertThat(errorMatchesKleene(NaivePolicyIndex.create(documents).matchKleene(ctx))).containsExactly("p");
             assertAgreesWithNaiveKleene("error with no dominator in OR", documents, ctx);
         }
 
@@ -367,7 +366,7 @@ class IndexDifferentialTests {
         void whenBareFieldNonBooleanThenErrorMatch() {
             val documents = policies("policy \"p\" permit subject.b1;");
             val ctx       = subscriptionContext(wrap("{\"b1\": \"not a boolean\"}"));
-            assertThat(erroredKleene(NaivePolicyIndex.create(documents).matchKleene(ctx))).containsExactly("p");
+            assertThat(errorMatchesKleene(NaivePolicyIndex.create(documents).matchKleene(ctx))).containsExactly("p");
             assertAgreesWithNaiveKleene("non-Boolean bare field", documents, ctx);
         }
 
@@ -378,8 +377,8 @@ class IndexDifferentialTests {
                     "policy \"errors\" permit (10 / subject.n1 > 0); subject.r2 == \"w\";");
             val ctx       = subscriptionContext(wrap("{\"n1\": 0, \"r1\": \"other\", \"r2\": \"w\"}"));
             val naive     = NaivePolicyIndex.create(documents).matchKleene(ctx);
-            assertThat(matchedKleene(naive)).isEmpty();
-            assertThat(erroredKleene(naive)).containsExactly("errors");
+            assertThat(trueMatchesKleene(naive)).isEmpty();
+            assertThat(errorMatchesKleene(naive)).containsExactly("errors");
             assertAgreesWithNaiveKleene("shared error", documents, ctx);
         }
 
@@ -401,7 +400,7 @@ class IndexDifferentialTests {
             }
             val documents = policies(sources.toArray(String[]::new));
             val ctx       = subscriptionContext(wrap("{\"n1\": 0, \"r1\": \"v\", \"r2\": \"w\", \"r3\": \"other\"}"));
-            assertThat(matchedKleene(NaivePolicyIndex.create(documents).matchKleene(ctx)))
+            assertThat(trueMatchesKleene(NaivePolicyIndex.create(documents).matchKleene(ctx)))
                     .containsExactlyInAnyOrder("f", "h", "k");
             assertAgreesWithNaiveKleene("error predicate spanning two clauses", documents, ctx);
         }
@@ -493,18 +492,21 @@ class IndexDifferentialTests {
             EvaluationContext ctx) {
         val naive = NaivePolicyIndex.create(documents).matchKleene(ctx);
         val canon = CanonicalPolicyIndex.create(documents).matchKleene(ctx);
-        assertThat(matchedKleene(canon)).as("canonical true matches | %s", label).isEqualTo(matchedKleene(naive));
-        assertThat(erroredKleene(canon)).as("canonical error matches | %s", label).isEqualTo(erroredKleene(naive));
+        assertThat(trueMatchesKleene(canon)).as("canonical true matches | %s", label)
+                .isEqualTo(trueMatchesKleene(naive));
+        assertThat(errorMatchesKleene(canon)).as("canonical error matches | %s", label)
+                .isEqualTo(errorMatchesKleene(naive));
         val smtdd = SmtddPolicyIndex.create(documents, 0, CompilerOptions.DEFAULTS.maxIndexDepth()).matchKleene(ctx);
-        assertThat(matchedKleene(smtdd)).as("smtdd true matches | %s", label).isEqualTo(matchedKleene(naive));
-        assertThat(erroredKleene(smtdd)).as("smtdd error matches | %s", label).isEqualTo(erroredKleene(naive));
+        assertThat(trueMatchesKleene(smtdd)).as("smtdd true matches | %s", label).isEqualTo(trueMatchesKleene(naive));
+        assertThat(errorMatchesKleene(smtdd)).as("smtdd error matches | %s", label)
+                .isEqualTo(errorMatchesKleene(naive));
     }
 
-    private static Set<String> matchedKleene(PolicyMatches matches) {
+    private static Set<String> trueMatchesKleene(PolicyMatches matches) {
         return matches.trueMatches().stream().map(document -> document.metadata().name()).collect(Collectors.toSet());
     }
 
-    private static Set<String> erroredKleene(PolicyMatches matches) {
+    private static Set<String> errorMatchesKleene(PolicyMatches matches) {
         return matches.errorMatches().stream().map(errorMatch -> errorMatch.document().metadata().name())
                 .collect(Collectors.toSet());
     }

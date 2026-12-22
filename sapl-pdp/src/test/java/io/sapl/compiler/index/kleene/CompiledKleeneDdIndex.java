@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 
-import io.sapl.api.model.BooleanExpression;
+import io.sapl.api.model.BooleanFormula;
 import io.sapl.api.model.BooleanValue;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.IndexPredicate;
@@ -59,7 +59,7 @@ record CompiledKleeneDdIndex(KleeneDdIndex diagram, List<IndexPredicate> predica
             if (document.isApplicable() instanceof Value value) {
                 formulas.add(new Constant(classify(value)));
             } else {
-                val expression = ((PureOperator) document.isApplicable()).booleanExpression();
+                val expression = ((PureOperator) document.isApplicable()).booleanFormula();
                 formulas.add(translate(expression, identities));
             }
         }
@@ -79,15 +79,15 @@ record CompiledKleeneDdIndex(KleeneDdIndex diagram, List<IndexPredicate> predica
         return Truth.ERROR;
     }
 
-    private static Formula translate(BooleanExpression expression, Map<IndexPredicate, Integer> identities) {
+    private static Formula translate(BooleanFormula expression, Map<IndexPredicate, Integer> identities) {
         return switch (expression) {
-        case BooleanExpression.Constant(var outcome) -> new Constant(outcome ? Truth.TRUE : Truth.FALSE);
-        case BooleanExpression.Atom(var predicate)   ->
+        case BooleanFormula.Constant(var outcome) -> new Constant(outcome ? Truth.TRUE : Truth.FALSE);
+        case BooleanFormula.Atom(var predicate)   ->
             new Atom(identities.computeIfAbsent(predicate, ignored -> identities.size()));
-        case BooleanExpression.Not(var operand)      -> new Not(translate(operand, identities));
-        case BooleanExpression.And(var operands)     ->
+        case BooleanFormula.Not(var operand)      -> new Not(translate(operand, identities));
+        case BooleanFormula.And(var operands)     ->
             new And(operands.stream().map(operand -> translate(operand, identities)).toList());
-        case BooleanExpression.Or(var operands)      ->
+        case BooleanFormula.Or(var operands)      ->
             new Or(operands.stream().map(operand -> translate(operand, identities)).toList());
         };
     }

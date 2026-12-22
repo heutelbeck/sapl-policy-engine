@@ -18,11 +18,12 @@
 package io.sapl.compiler.index.smtdd;
 
 import io.sapl.api.model.ArrayValue;
-import io.sapl.api.model.BooleanExpression;
-import io.sapl.api.model.BooleanExpression.And;
-import io.sapl.api.model.BooleanExpression.Atom;
+import io.sapl.api.model.BooleanFormula;
+import io.sapl.api.model.BooleanFormula.And;
+import io.sapl.api.model.BooleanFormula.Atom;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
+import io.sapl.compiler.index.smtdd.SemanticVariableOrder.AnalysisResult;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -38,46 +39,46 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SemanticVariableOrderTests {
 
     @Nested
-    @DisplayName("equality grouping")
-    class EqualityGroupingTests {
+    @DisplayName("constant comparison groups")
+    class ConstantComparisonGroupTests {
 
         @Test
-        @DisplayName("two EQ predicates on same operand produce one group")
+        @DisplayName("two == predicates on the same operand form one group")
         void whenTwoEqOnSameOperandThenOneGroup() {
-            val operand     = stubOperand(100L);
-            val expressions = List.<BooleanExpression>of(new Atom(eqPredicate(operand, Value.of("a"))),
+            val operand  = stubOperand(100L);
+            val formulas = List.<BooleanFormula>of(new Atom(eqPredicate(operand, Value.of("a"))),
                     new Atom(eqPredicate(operand, Value.of("b"))));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result).satisfies(r -> assertThat(r.equalityGroups()).hasSize(1),
-                    r -> assertThat(r.equalityGroups().getFirst().getEqualsFormulas()).hasSize(2));
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            assertThat(result).satisfies(r -> assertThat(r.constantComparisonGroups()).hasSize(1),
+                    r -> assertThat(r.constantComparisonGroups().getFirst().getRequiringFormulas()).hasSize(2));
         }
 
         @Test
-        @DisplayName("EQ predicates on different operands produce separate groups")
+        @DisplayName("== predicates on different operands form separate groups")
         void whenDifferentOperandsThenSeparateGroups() {
-            val operandA    = stubOperand(100L);
-            val operandB    = stubOperand(200L);
-            val expressions = List.<BooleanExpression>of(
+            val operandA = stubOperand(100L);
+            val operandB = stubOperand(200L);
+            val formulas = List.<BooleanFormula>of(
                     new And(new Atom(eqPredicate(operandA, Value.of("a"))),
                             new Atom(eqPredicate(operandB, Value.of("x")))),
                     new And(new Atom(eqPredicate(operandA, Value.of("b"))),
                             new Atom(eqPredicate(operandB, Value.of("y")))));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result.equalityGroups()).hasSize(2);
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            assertThat(result.constantComparisonGroups()).hasSize(2);
         }
 
         @Test
-        @DisplayName("single constant value not grouped (falls back to remaining)")
+        @DisplayName("a predicate with the only constant of its operand stays ungrouped")
         void whenSingleConstantThenNoGroup() {
-            val operand     = stubOperand(100L);
-            val expressions = List.<BooleanExpression>of(new Atom(eqPredicate(operand, Value.of("a"))),
+            val operand  = stubOperand(100L);
+            val formulas = List.<BooleanFormula>of(new Atom(eqPredicate(operand, Value.of("a"))),
                     new Atom(configurablePredicate(1L)));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result).satisfies(r -> assertThat(r.equalityGroups()).isEmpty(),
-                    r -> assertThat(r.remainingPredicates()).isNotEmpty());
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            assertThat(result).satisfies(r -> assertThat(r.constantComparisonGroups()).isEmpty(),
+                    r -> assertThat(r.ungroupedPredicates()).isNotEmpty());
         }
 
         @Test
@@ -88,239 +89,239 @@ class SemanticVariableOrderTests {
             val operandA = collidingOperand(100L);
             val operandB = collidingOperand(100L);
             // operandA carries two distinct constants so its group survives pruning.
-            // operandB's predicate must not be folded into operandA's group: routing
-            // operandB's formula by operandA's runtime value would be a wrong-branch
-            // merge.
+            // operandB's predicate must not be put into operandA's group: the value of
+            // operandA would then select the child for the formula of operandB.
             val collidingPredicate = eqPredicate(operandB, Value.of("b"));
-            val expressions        = List.<BooleanExpression>of(new Atom(eqPredicate(operandA, Value.of("a1"))),
+            val formulas           = List.<BooleanFormula>of(new Atom(eqPredicate(operandA, Value.of("a1"))),
                     new Atom(eqPredicate(operandA, Value.of("a2"))), new Atom(collidingPredicate));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
 
-            assertThat(result).satisfies(
-                    r -> assertThat(r.equalityGroups())
-                            .allSatisfy(
-                                    group -> assertThat(group.getSharedOperand().semanticEquals(operandB)).isFalse())
-                            .noneMatch(group -> group.getTentativePredicates().contains(collidingPredicate)),
-                    r -> assertThat(r.remainingPredicates()).contains(collidingPredicate));
+            assertThat(result)
+                    .satisfies(
+                            r -> assertThat(r.constantComparisonGroups())
+                                    .allSatisfy(
+                                            group -> assertThat(group.getOperand().semanticEquals(operandB)).isFalse())
+                                    .noneMatch(group -> group.getGroupedPredicates().contains(collidingPredicate)),
+                            r -> assertThat(r.ungroupedPredicates()).contains(collidingPredicate));
         }
 
         @Test
-        @DisplayName("non-equality predicates go to remaining")
-        void whenNonEqualityThenRemaining() {
-            val expressions = List.<BooleanExpression>of(new Atom(configurablePredicate(1L)),
+        @DisplayName("a predicate that is no constant comparison stays ungrouped")
+        void whenNoConstantComparisonThenUngrouped() {
+            val formulas = List.<BooleanFormula>of(new Atom(configurablePredicate(1L)),
                     new Atom(configurablePredicate(2L)));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result).satisfies(r -> assertThat(r.equalityGroups()).isEmpty(),
-                    r -> assertThat(r.remainingPredicates()).hasSize(2));
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            assertThat(result).satisfies(r -> assertThat(r.constantComparisonGroups()).isEmpty(),
+                    r -> assertThat(r.ungroupedPredicates()).hasSize(2));
         }
     }
 
     @Nested
-    @DisplayName("NE (!=) handling")
+    @DisplayName("!= predicates")
     class NeHandlingTests {
 
         @Test
-        @DisplayName("NE predicate detected and recorded in excludeFormulas")
-        void whenNePredThenRecordedInExcludes() {
+        @DisplayName("a != predicate is recorded in the excluding formulas")
+        void whenNePredicateThenRecordedInExcludingFormulas() {
             val operand = stubOperand(100L);
-            // EQ "a" + NE "b" on same operand -> 2 distinct constants -> forms group
-            val expressions = List.<BooleanExpression>of(new Atom(eqPredicate(operand, Value.of("a"))),
+            // == "a" and != "b" on the same operand are 2 distinct constants and form a group
+            val formulas = List.<BooleanFormula>of(new Atom(eqPredicate(operand, Value.of("a"))),
                     new Atom(nePredicate(operand, Value.of("b"))));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result.equalityGroups()).hasSize(1);
-            val group = result.equalityGroups().getFirst();
-            assertThat(group).satisfies(g -> assertThat(g.getEqualsFormulas()).hasSize(1),
-                    g -> assertThat(g.getExcludeFormulas()).hasSize(1));
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            assertThat(result.constantComparisonGroups()).hasSize(1);
+            val group = result.constantComparisonGroups().getFirst();
+            assertThat(group).satisfies(g -> assertThat(g.getRequiringFormulas()).hasSize(1),
+                    g -> assertThat(g.getExcludingFormulas()).hasSize(1));
         }
 
         @Test
-        @DisplayName("NE + EQ on same operand with different constants form a group")
+        @DisplayName("!= and == on the same operand with different constants form a group")
         void whenNeAndEqDifferentConstantsThenGrouped() {
-            val operand     = stubOperand(100L);
-            val expressions = List.<BooleanExpression>of(new Atom(eqPredicate(operand, Value.of("a"))),
+            val operand  = stubOperand(100L);
+            val formulas = List.<BooleanFormula>of(new Atom(eqPredicate(operand, Value.of("a"))),
                     new Atom(nePredicate(operand, Value.of("b"))));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result.equalityGroups()).hasSize(1);
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            assertThat(result.constantComparisonGroups()).hasSize(1);
         }
     }
 
     @Nested
-    @DisplayName("IN grouping")
+    @DisplayName("in predicates")
     class InGroupingTests {
 
         @Test
-        @DisplayName("IN with array expands to equality group constants")
+        @DisplayName("in with an array adds its elements as constants of the group")
         void whenInArrayThenConstantsGrouped() {
-            val operand     = stubOperand(100L);
-            val array       = new ArrayValue(List.of(Value.of("x"), Value.of("y"), Value.of("z")));
-            val expressions = List.<BooleanExpression>of(new Atom(inPredicate(operand, array)),
+            val operand  = stubOperand(100L);
+            val array    = new ArrayValue(List.of(Value.of("x"), Value.of("y"), Value.of("z")));
+            val formulas = List.<BooleanFormula>of(new Atom(inPredicate(operand, array)),
                     new Atom(eqPredicate(operand, Value.of("w"))));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result.equalityGroups()).hasSize(1);
-            // 3 array elements + 1 EQ constant = 4 distinct constants
-            assertThat(result.equalityGroups().getFirst().getEqualsFormulas()).hasSize(4);
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            assertThat(result.constantComparisonGroups()).hasSize(1);
+            // 3 array elements + 1 == constant = 4 distinct constants
+            assertThat(result.constantComparisonGroups().getFirst().getRequiringFormulas()).hasSize(4);
         }
 
         @Test
-        @DisplayName("IN with object expands object values to equality group constants")
+        @DisplayName("in with an object adds its values as constants of the group")
         void whenInObjectThenValuesGrouped() {
-            val operand     = stubOperand(100L);
-            val object      = new ObjectValue(
+            val operand  = stubOperand(100L);
+            val object   = new ObjectValue(
                     new Value[] { Value.of("k1"), Value.of("v1"), Value.of("k2"), Value.of("v2") });
-            val expressions = List.<BooleanExpression>of(new Atom(inPredicate(operand, object)),
+            val formulas = List.<BooleanFormula>of(new Atom(inPredicate(operand, object)),
                     new Atom(eqPredicate(operand, Value.of("other"))));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result.equalityGroups()).hasSize(1);
-            // 2 object values + 1 EQ constant = 3 distinct constants
-            assertThat(result.equalityGroups().getFirst().getEqualsFormulas()).hasSize(3);
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            assertThat(result.constantComparisonGroups()).hasSize(1);
+            // 2 object values + 1 == constant = 3 distinct constants
+            assertThat(result.constantComparisonGroups().getFirst().getRequiringFormulas()).hasSize(3);
         }
 
         @Test
-        @DisplayName("IN with empty array is not grouped (never-applicable stays a binary predicate)")
-        void whenInEmptyArrayThenRemaining() {
+        @DisplayName("in with an empty array stays an ungrouped predicate")
+        void whenInEmptyArrayThenUngrouped() {
             val operand        = stubOperand(100L);
             val emptyArray     = new ArrayValue(List.of());
             val emptyPredicate = inPredicate(operand, emptyArray);
-            val expressions    = List.<BooleanExpression>of(
+            val formulas       = List.<BooleanFormula>of(
                     new Atom(inPredicate(operand, new ArrayValue(List.of(Value.of("a"), Value.of("b"))))),
                     new Atom(emptyPredicate));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result).satisfies(r -> assertThat(r.remainingPredicates()).contains(emptyPredicate),
-                    r -> assertThat(r.equalityGroups())
-                            .noneMatch(group -> group.getTentativePredicates().contains(emptyPredicate)));
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            assertThat(result).satisfies(r -> assertThat(r.ungroupedPredicates()).contains(emptyPredicate),
+                    r -> assertThat(r.constantComparisonGroups())
+                            .noneMatch(group -> group.getGroupedPredicates().contains(emptyPredicate)));
         }
 
         @Test
-        @DisplayName("IN with non-collection value is not groupable")
-        void whenInNonCollectionThenRemaining() {
-            val operand     = stubOperand(100L);
-            val expressions = List.<BooleanExpression>of(new Atom(inPredicate(operand, Value.of("scalar"))),
+        @DisplayName("in with a value that is no collection stays an ungrouped predicate")
+        void whenInNonCollectionThenUngrouped() {
+            val operand  = stubOperand(100L);
+            val formulas = List.<BooleanFormula>of(new Atom(inPredicate(operand, Value.of("scalar"))),
                     new Atom(configurablePredicate(1L)));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result).satisfies(r -> assertThat(r.equalityGroups()).isEmpty(),
-                    r -> assertThat(r.remainingPredicates()).hasSize(2));
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            assertThat(result).satisfies(r -> assertThat(r.constantComparisonGroups()).isEmpty(),
+                    r -> assertThat(r.ungroupedPredicates()).hasSize(2));
         }
     }
 
     @Nested
-    @DisplayName("HAS grouping")
+    @DisplayName("has predicates")
     class HasGroupingTests {
 
         @Test
-        @DisplayName("HAS with object container groups object keys")
+        @DisplayName("has with an object adds its keys as constants of the group")
         void whenHasObjectThenKeysGrouped() {
-            val operand     = stubOperand(100L);
-            val object      = new ObjectValue(
+            val operand  = stubOperand(100L);
+            val object   = new ObjectValue(
                     new Value[] { Value.of("role"), Value.of("x"), Value.of("dept"), Value.of("y") });
-            val expressions = List.<BooleanExpression>of(new Atom(hasPredicate(operand, object)),
+            val formulas = List.<BooleanFormula>of(new Atom(hasPredicate(operand, object)),
                     new Atom(eqPredicate(operand, Value.of("other"))));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result.equalityGroups()).hasSize(1);
-            // 2 object keys + 1 EQ constant = 3 distinct constants
-            assertThat(result.equalityGroups().getFirst().getEqualsFormulas()).hasSize(3);
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            assertThat(result.constantComparisonGroups()).hasSize(1);
+            // 2 object keys + 1 == constant = 3 distinct constants
+            assertThat(result.constantComparisonGroups().getFirst().getRequiringFormulas()).hasSize(3);
         }
 
         @Test
-        @DisplayName("HAS with empty object is not grouped (never-applicable stays a binary predicate)")
-        void whenHasEmptyObjectThenRemaining() {
+        @DisplayName("has with an empty object stays an ungrouped predicate")
+        void whenHasEmptyObjectThenUngrouped() {
             val operand        = stubOperand(100L);
             val populated      = new ObjectValue(
                     new Value[] { Value.of("role"), Value.of("x"), Value.of("dept"), Value.of("y") });
             val emptyObject    = new ObjectValue(new Value[] {});
             val emptyPredicate = hasPredicate(operand, emptyObject);
-            val expressions    = List.<BooleanExpression>of(new Atom(hasPredicate(operand, populated)),
+            val formulas       = List.<BooleanFormula>of(new Atom(hasPredicate(operand, populated)),
                     new Atom(emptyPredicate));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result).satisfies(r -> assertThat(r.remainingPredicates()).contains(emptyPredicate),
-                    r -> assertThat(r.equalityGroups())
-                            .noneMatch(group -> group.getTentativePredicates().contains(emptyPredicate)));
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            assertThat(result).satisfies(r -> assertThat(r.ungroupedPredicates()).contains(emptyPredicate),
+                    r -> assertThat(r.constantComparisonGroups())
+                            .noneMatch(group -> group.getGroupedPredicates().contains(emptyPredicate)));
         }
 
         @Test
-        @DisplayName("HAS with non-object container is not groupable")
-        void whenHasNonObjectThenRemaining() {
-            val operand     = stubOperand(100L);
-            val array       = new ArrayValue(List.of(Value.of("a")));
-            val expressions = List.<BooleanExpression>of(new Atom(hasPredicate(operand, array)),
+        @DisplayName("has with a container that is no object stays an ungrouped predicate")
+        void whenHasNonObjectThenUngrouped() {
+            val operand  = stubOperand(100L);
+            val array    = new ArrayValue(List.of(Value.of("a")));
+            val formulas = List.<BooleanFormula>of(new Atom(hasPredicate(operand, array)),
                     new Atom(configurablePredicate(1L)));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result).satisfies(r -> assertThat(r.equalityGroups()).isEmpty(),
-                    r -> assertThat(r.remainingPredicates()).hasSize(2));
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            assertThat(result).satisfies(r -> assertThat(r.constantComparisonGroups()).isEmpty(),
+                    r -> assertThat(r.ungroupedPredicates()).hasSize(2));
         }
     }
 
     @Nested
-    @DisplayName("pushback and report")
-    class PushbackAndReportTests {
+    @DisplayName("small groups and report")
+    class SmallGroupAndReportTests {
 
         @Test
-        @DisplayName("group with only one constant pushed back to remaining")
-        void whenSingleConstantGroupThenPushedBack() {
+        @DisplayName("the predicates of a group with only one constant become ungrouped")
+        void whenSingleConstantGroupThenPredicatesUngrouped() {
             val operand = stubOperand(100L);
-            // Only one EQ constant on this operand, plus a non-groupable predicate
-            val expressions = List.<BooleanExpression>of(new Atom(eqPredicate(operand, Value.of("only"))),
+            // Only one == constant on this operand, plus a predicate that is no constant comparison
+            val formulas = List.<BooleanFormula>of(new Atom(eqPredicate(operand, Value.of("only"))),
                     new Atom(configurablePredicate(1L)));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result.equalityGroups()).isEmpty();
-            // 1 pushed-back EQ predicate + 1 configurable predicate = 2
-            assertThat(result.remainingPredicates()).hasSize(2);
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            assertThat(result.constantComparisonGroups()).isEmpty();
+            // 1 == predicate of the small group + 1 configurable predicate = 2
+            assertThat(result.ungroupedPredicates()).hasSize(2);
         }
 
         @Test
-        @DisplayName("analysis report contains group and remaining info")
+        @DisplayName("the report names the groups and the ungrouped predicates")
         void whenAnalyzedThenReportContainsGroupInfo() {
-            val operand     = stubOperand(100L);
-            val expressions = List.<BooleanExpression>of(
+            val operand  = stubOperand(100L);
+            val formulas = List.<BooleanFormula>of(
                     new And(new Atom(eqPredicate(operand, Value.of("a"))), new Atom(configurablePredicate(1L))),
                     new And(new Atom(eqPredicate(operand, Value.of("b"))), new Atom(configurablePredicate(2L))));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
             val report = result.toAnalysisReport();
 
-            assertThat(report).contains("Semantic analysis:").contains("equality groups")
-                    .contains("Remaining binary predicates:");
+            assertThat(report).contains(AnalysisResult.REPORT_HEADER).contains(AnalysisResult.REPORT_GROUPS_SUFFIX)
+                    .contains(AnalysisResult.REPORT_UNGROUPED);
         }
 
         @Test
-        @DisplayName("report shows inner type for remaining PureBooleanTypeCheck predicates")
-        void whenRemainingWrappedPredicateThenReportShowsInnerType() {
+        @DisplayName("the report shows the inner type of an ungrouped PureBooleanTypeCheck predicate")
+        void whenUngroupedWrappedPredicateThenReportShowsInnerType() {
             val operand = stubOperand(100L);
             // inPredicate wraps a BinaryPureValue in PureBooleanTypeCheck.
-            // With a non-collection constant it's ungroupable, so it stays
-            // in remaining predicates, exercising the unwrapInnerType path.
-            val expressions = List.<BooleanExpression>of(new Atom(inPredicate(operand, Value.of("scalar"))),
+            // With a constant that is no collection it stays an ungrouped predicate,
+            // so the report shows its inner type.
+            val formulas = List.<BooleanFormula>of(new Atom(inPredicate(operand, Value.of("scalar"))),
                     new Atom(configurablePredicate(1L)));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
             val report = result.toAnalysisReport();
 
             assertThat(report).contains("(BinaryPureValue)");
         }
 
         @Test
-        @DisplayName("report shows direct class name for non-wrapped remaining predicates")
-        void whenRemainingUnwrappedPredicateThenReportShowsClassName() {
-            val expressions = List.<BooleanExpression>of(new Atom(configurablePredicate(1L)),
+        @DisplayName("the report shows the class name of an ungrouped predicate that is not wrapped")
+        void whenUngroupedUnwrappedPredicateThenReportShowsClassName() {
+            val formulas = List.<BooleanFormula>of(new Atom(configurablePredicate(1L)),
                     new Atom(configurablePredicate(2L)));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
+            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
             val report = result.toAnalysisReport();
 
             // configurablePredicate is not wrapped, anonymous class has empty
             // simple name. Just verify report runs without error.
-            assertThat(report).contains("Remaining binary predicates: 2");
+            assertThat(report).contains(AnalysisResult.REPORT_UNGROUPED + 2);
         }
     }
 

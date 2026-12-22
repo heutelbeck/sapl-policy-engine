@@ -180,7 +180,7 @@ public class SchemaValidatorCompiler {
      * @return the value of the validator
      */
     public static Value recordSchemaHits(PureOperator validator, EvaluationContext ctx, List<ConditionHit> hits) {
-        return recordSchemaHits(validator.booleanExpression(), ctx, hits);
+        return recordSchemaHits(validator.booleanFormula(), ctx, hits);
     }
 
     /**
@@ -193,48 +193,46 @@ public class SchemaValidatorCompiler {
     public static List<Coverage.CoverageItem> schemaItems(CompiledExpression validator) {
         val items = new ArrayList<Coverage.CoverageItem>();
         if (validator instanceof PureOperator schemas) {
-            addSchemaItems(schemas.booleanExpression(), items);
+            addSchemaItems(schemas.booleanFormula(), items);
         }
         return items;
     }
 
-    private static void addSchemaItems(BooleanExpression expression, List<Coverage.CoverageItem> items) {
+    private static void addSchemaItems(BooleanFormula expression, List<Coverage.CoverageItem> items) {
         switch (expression) {
-        case BooleanExpression.Atom(var predicate)  ->
-            items.add(new Coverage.SchemaItem(predicate.operator().location()));
-        case BooleanExpression.Or(var alternatives) -> alternatives.forEach(operand -> addSchemaItems(operand, items));
-        case BooleanExpression.And(var elements)    -> elements.forEach(operand -> addSchemaItems(operand, items));
-        case BooleanExpression.Not(var operand)     -> addSchemaItems(operand, items);
-        case BooleanExpression.Constant ignored     -> {
+        case BooleanFormula.Atom(var predicate)  -> items.add(new Coverage.SchemaItem(predicate.operator().location()));
+        case BooleanFormula.Or(var alternatives) -> alternatives.forEach(operand -> addSchemaItems(operand, items));
+        case BooleanFormula.And(var elements)    -> elements.forEach(operand -> addSchemaItems(operand, items));
+        case BooleanFormula.Not(var operand)     -> addSchemaItems(operand, items);
+        case BooleanFormula.Constant ignored     -> {
             // A constant holds no schema.
         }
         }
     }
 
-    private static Value recordSchemaHits(BooleanExpression expression, EvaluationContext ctx,
-            List<ConditionHit> hits) {
+    private static Value recordSchemaHits(BooleanFormula expression, EvaluationContext ctx, List<ConditionHit> hits) {
         return switch (expression) {
-        case BooleanExpression.Atom(var predicate)  -> {
+        case BooleanFormula.Atom(var predicate)  -> {
             val schema = predicate.operator();
             val result = schema.evaluate(ctx);
             hits.add(new ConditionHit(result, schema.location(), SCHEMA_STATEMENT_ID));
             yield result;
         }
-        case BooleanExpression.Or(var alternatives) ->
+        case BooleanFormula.Or(var alternatives) ->
             recordKleeneSchemaHits(alternatives, Value.TRUE, Value.FALSE, ctx, hits);
-        case BooleanExpression.And(var elements)    ->
+        case BooleanFormula.And(var elements)    ->
             recordKleeneSchemaHits(elements, Value.FALSE, Value.TRUE, ctx, hits);
-        case BooleanExpression.Not(var operand)     -> {
+        case BooleanFormula.Not(var operand)     -> {
             val result = recordSchemaHits(operand, ctx, hits);
             yield result instanceof BooleanValue(var value) ? Value.of(!value) : result;
         }
-        case BooleanExpression.Constant(var value)  -> Value.of(value);
+        case BooleanFormula.Constant(var value)  -> Value.of(value);
         };
     }
 
     // Kleene strong logic: the dominator decides at once, an error is the result
     // only if no operand dominates.
-    private static Value recordKleeneSchemaHits(List<BooleanExpression> operands, Value dominator, Value identity,
+    private static Value recordKleeneSchemaHits(List<BooleanFormula> operands, Value dominator, Value identity,
             EvaluationContext ctx, List<ConditionHit> hits) {
         Value firstError = null;
         for (val operand : operands) {

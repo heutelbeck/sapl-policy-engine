@@ -17,8 +17,8 @@
  */
 package io.sapl.compiler.index.dnf;
 
-import io.sapl.api.model.BooleanExpression;
-import io.sapl.api.model.BooleanExpression.*;
+import io.sapl.api.model.BooleanFormula;
+import io.sapl.api.model.BooleanFormula.*;
 import io.sapl.api.model.IndexPredicate;
 import io.sapl.compiler.index.IndexSizeLimitExceededException;
 import lombok.experimental.UtilityClass;
@@ -28,9 +28,9 @@ import java.util.List;
 import lombok.val;
 
 /**
- * Converts a {@link BooleanExpression} tree into Disjunctive Normal Form
+ * Converts a {@link BooleanFormula} tree into Disjunctive Normal Form
  * (DNF). The canonical policy index uses
- * {@link #normalizeKleene(BooleanExpression, int)} for dynamic predicates.
+ * {@link #normalizeKleene(BooleanFormula, int)} for dynamic predicates.
  * <p>
  * The conversion applies:
  * <ul>
@@ -45,20 +45,20 @@ import lombok.val;
 public class DnfNormalizer {
 
     /**
-     * Normalizes a two-valued Boolean expression to DNF.
+     * Normalizes a two-valued formula to DNF.
      *
-     * @param expression the Boolean expression tree
+     * @param formula the formula
      * @return the equivalent formula in disjunctive normal form, reduced
      */
-    public static DisjunctiveFormula normalize(BooleanExpression expression) {
-        return normalize(expression, Integer.MAX_VALUE);
+    public static DisjunctiveFormula normalize(BooleanFormula formula) {
+        return normalize(formula, Integer.MAX_VALUE);
     }
 
     /**
-     * Normalizes a two-valued Boolean expression to DNF, bounding the intermediate
+     * Normalizes a two-valued formula to DNF, bounding the intermediate
      * clause count so a pathological AND-of-ORs cannot explode the heap at compile time.
      *
-     * @param expression the Boolean expression tree
+     * @param formula the formula
      * @param maxClauses the maximum number of conjunctive clauses permitted in any
      * intermediate formula
      * @return the equivalent formula in disjunctive normal form, reduced
@@ -66,8 +66,8 @@ public class DnfNormalizer {
      * {@code maxClauses}. The check runs before the product is materialized, so the
      * exponential intermediate is never allocated.
      */
-    public static DisjunctiveFormula normalize(BooleanExpression expression, int maxClauses) {
-        return toDnf(expression, maxClauses).reduce();
+    public static DisjunctiveFormula normalize(BooleanFormula formula, int maxClauses) {
+        return toDnf(formula, maxClauses).reduce();
     }
 
     /**
@@ -76,17 +76,17 @@ public class DnfNormalizer {
      * lets a Boolean result eliminate the clause and a non-Boolean trigger ordinary
      * applicability evaluation, including masking by other operands.
      *
-     * @param expression the applicability expression
+     * @param formula the formula of an applicability
      * @param maxClauses maximum intermediate clause count
      * @return the reduced three-valued formula
      * @throws IndexSizeLimitExceededException if a distribution or disjunction exceeds the budget
      */
-    public static DisjunctiveFormula normalizeKleene(BooleanExpression expression, int maxClauses) {
-        return DisjunctiveFormula.reduceBySubsumption(toDnf(expression, maxClauses).clauses());
+    public static DisjunctiveFormula normalizeKleene(BooleanFormula formula, int maxClauses) {
+        return DisjunctiveFormula.reduceBySubsumption(toDnf(formula, maxClauses).clauses());
     }
 
-    private static DisjunctiveFormula toDnf(BooleanExpression expression, int maxClauses) {
-        return switch (expression) {
+    private static DisjunctiveFormula toDnf(BooleanFormula formula, int maxClauses) {
+        return switch (formula) {
         case Constant(var value) -> value ? DisjunctiveFormula.TRUE : DisjunctiveFormula.FALSE;
         case Atom(var predicate) -> atomToDnf(predicate, false);
         case Not(var operand)    -> negateToDnf(operand, maxClauses);
@@ -99,7 +99,7 @@ public class DnfNormalizer {
         return new DisjunctiveFormula(new ConjunctiveClause(new Literal(predicate, negated)));
     }
 
-    private static DisjunctiveFormula negateToDnf(BooleanExpression operand, int maxClauses) {
+    private static DisjunctiveFormula negateToDnf(BooleanFormula operand, int maxClauses) {
         return switch (operand) {
         case Constant(var value) -> value ? DisjunctiveFormula.FALSE : DisjunctiveFormula.TRUE;
         case Atom(var predicate) -> atomToDnf(predicate, true);
@@ -109,7 +109,7 @@ public class DnfNormalizer {
         };
     }
 
-    private static DisjunctiveFormula disjoinToDnf(List<? extends BooleanExpression> operands, int maxClauses) {
+    private static DisjunctiveFormula disjoinToDnf(List<? extends BooleanFormula> operands, int maxClauses) {
         var result = DisjunctiveFormula.FALSE;
         for (val operand : operands) {
             val dnf = toDnf(operand, maxClauses);
@@ -118,7 +118,7 @@ public class DnfNormalizer {
         return result;
     }
 
-    private static DisjunctiveFormula conjoinToDnf(List<? extends BooleanExpression> operands, int maxClauses) {
+    private static DisjunctiveFormula conjoinToDnf(List<? extends BooleanFormula> operands, int maxClauses) {
         var result = DisjunctiveFormula.TRUE;
         for (val operand : operands) {
             val dnf = toDnf(operand, maxClauses);

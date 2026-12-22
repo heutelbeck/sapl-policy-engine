@@ -22,12 +22,12 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 import io.sapl.compiler.expressions.CompilerOptions;
-import io.sapl.api.model.BooleanExpression;
-import io.sapl.api.model.BooleanExpression.And;
-import io.sapl.api.model.BooleanExpression.Atom;
-import io.sapl.api.model.BooleanExpression.Constant;
-import io.sapl.api.model.BooleanExpression.Not;
-import io.sapl.api.model.BooleanExpression.Or;
+import io.sapl.api.model.BooleanFormula;
+import io.sapl.api.model.BooleanFormula.And;
+import io.sapl.api.model.BooleanFormula.Atom;
+import io.sapl.api.model.BooleanFormula.Constant;
+import io.sapl.api.model.BooleanFormula.Not;
+import io.sapl.api.model.BooleanFormula.Or;
 import io.sapl.api.model.IndexPredicate;
 import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.Value;
@@ -83,7 +83,7 @@ class SemanticAnalysisDiagnosticTests {
             val expression = document.isApplicable();
             if (expression instanceof PureOperator pureOp) {
                 val predicates = new ArrayList<IndexPredicate>();
-                collectPredicates(pureOp.booleanExpression(), predicates);
+                collectPredicates(pureOp.booleanFormula(), predicates);
                 allPredicatesPerFormula.add(predicates);
                 formulaCount++;
             }
@@ -91,11 +91,11 @@ class SemanticAnalysisDiagnosticTests {
 
         val result = SemanticVariableOrder.analyze(allPredicatesPerFormula);
 
-        // Extract the Boolean expressions for the BDD construction.
-        val booleanExpressions = new ArrayList<BooleanExpression>();
+        // Collect the formulas the SMTDD is built from.
+        val booleanFormulas = new ArrayList<BooleanFormula>();
         for (val document : documents) {
             if (document.isApplicable() instanceof PureOperator pureOp) {
-                booleanExpressions.add(pureOp.booleanExpression());
+                booleanFormulas.add(pureOp.booleanFormula());
             }
         }
 
@@ -105,8 +105,7 @@ class SemanticAnalysisDiagnosticTests {
 
         // The SMTDD must build for the hospital scenario without exceeding the
         // node limit.
-        assertThatCode(
-                () -> SmtddBuilder.build(result, booleanExpressions, 0, CompilerOptions.DEFAULTS.maxIndexDepth()))
+        assertThatCode(() -> SmtddBuilder.build(result, booleanFormulas, 0, CompilerOptions.DEFAULTS.maxIndexDepth()))
                 .doesNotThrowAnyException();
     }
 
@@ -115,8 +114,8 @@ class SemanticAnalysisDiagnosticTests {
         return IntStream.of(HOSPITAL_SCALES).filter(scale -> full || scale <= SMOKE_MAX_SCALE);
     }
 
-    private static void collectPredicates(BooleanExpression expression, List<IndexPredicate> result) {
-        switch (expression) {
+    private static void collectPredicates(BooleanFormula formula, List<IndexPredicate> result) {
+        switch (formula) {
         case Constant ignored    -> {}
         case Atom(var predicate) -> {
             if (!result.contains(predicate)) {

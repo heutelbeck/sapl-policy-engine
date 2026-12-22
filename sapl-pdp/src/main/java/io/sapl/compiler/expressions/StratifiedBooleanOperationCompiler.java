@@ -267,8 +267,8 @@ public class StratifiedBooleanOperationCompiler {
         }
 
         @Override
-        public BooleanExpression booleanExpression() {
-            return new BooleanExpression.And(p1.booleanExpression(), p2.booleanExpression());
+        public BooleanFormula booleanFormula() {
+            return new BooleanFormula.And(p1.booleanFormula(), p2.booleanFormula());
         }
     }
 
@@ -299,8 +299,8 @@ public class StratifiedBooleanOperationCompiler {
         }
 
         @Override
-        public BooleanExpression booleanExpression() {
-            return new BooleanExpression.Or(p1.booleanExpression(), p2.booleanExpression());
+        public BooleanFormula booleanFormula() {
+            return new BooleanFormula.Or(p1.booleanFormula(), p2.booleanFormula());
         }
     }
 

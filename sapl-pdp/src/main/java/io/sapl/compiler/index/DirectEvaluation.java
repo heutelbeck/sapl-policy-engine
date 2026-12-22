@@ -30,35 +30,38 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * Reconciles index error-suspects with Kleene naive evaluation.
+ * Evaluates the applicability of documents itself, past the index. This is what
+ * the naive index does for every document.
  * <p>
- * A short-circuiting Boolean is order-independent, but an error is not detected
- * order-independently by the count-and-eliminate or diagram walk: whichever
- * predicate is evaluated first decides whether a clause errors or is dominated
- * by a sibling. Rather than reorder those well-tested cores, each backend
- * collects the documents whose applicability touched an error branch and hands
- * them here. Each suspect is re-evaluated directly, which is exactly what the
- * naive index does, so all backends agree on the error-meets-dominator corner.
- * The cost falls only on the rare error path. Clean matches and clean drops are
- * resolved by the index without re-evaluation.
+ * A short-circuiting Boolean is order-independent, but an index does not detect
+ * an error order-independently in its count-and-eliminate walk or on its
+ * evaluation path: whichever predicate is evaluated first decides whether a
+ * clause is an error or is dominated by a sibling. Each index therefore collects
+ * the documents of the formulas it could not decide after an error, the
+ * fallback documents, and hands them here. All indexes then agree with the
+ * naive index where an error meets a dominating value. The cost falls only on
+ * the rare error case. The index decides every other document without direct
+ * evaluation.
  */
 @UtilityClass
-public class IndexReclassification {
+public class DirectEvaluation {
 
     /**
-     * Re-evaluates each suspect document's applicability under Kleene semantics.
-     * A {@code true} result is added to {@code trueMatches}, an error becomes an
-     * {@link PolicyMatches.ErrorMatch} carrying the document and its error, and
-     * a dominating {@code false} is dropped.
+     * Evaluates the applicability of each fallback document under Kleene
+     * semantics. A {@code true} result is added to {@code trueMatches}, an error
+     * becomes an {@link PolicyMatches.ErrorMatch} carrying the document and its
+     * error, and a dominating {@code false} is dropped.
      *
-     * @param suspects documents whose index classification touched an error
+     * @param fallbackDocuments the documents of the formulas the index could not
+     * decide after an error
      * @param ctx the evaluation context
-     * @param trueMatches collects suspects that re-evaluate to applicable
-     * @param errorMatches collects error matches for suspects that genuinely error
+     * @param trueMatches collects the fallback documents that are applicable
+     * @param errorMatches collects an error match for each fallback document whose
+     * applicability is an error
      */
-    public static void reclassifySuspectsKleene(Collection<CompiledDocument> suspects, EvaluationContext ctx,
+    public static void evaluateDirectly(Collection<CompiledDocument> fallbackDocuments, EvaluationContext ctx,
             List<CompiledDocument> trueMatches, List<PolicyMatches.ErrorMatch> errorMatches) {
-        for (val document : suspects) {
+        for (val document : fallbackDocuments) {
             val applicability = applicability(document, ctx);
             if (applicability instanceof ErrorValue error) {
                 errorMatches.add(new PolicyMatches.ErrorMatch(document, error));

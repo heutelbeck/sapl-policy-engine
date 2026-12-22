@@ -43,7 +43,7 @@ import static io.sapl.compiler.expressions.StratifiedBooleanOperationCompiler.er
  * Compilation strategy:
  * <ol>
  * <li>Compile all operands, fold Values at compile time</li>
- * <li>Split remaining operands into pure and stream buckets</li>
+ * <li>Split the remaining operands into pure and stream operands</li>
  * <li>If all Pures: return {@link NaryBooleanPure} (simple loop at
  * runtime)</li>
  * <li>If any Streams: return one of two stream variants. The lazy variant
@@ -122,7 +122,7 @@ public class NaryBooleanCompiler {
     private static CompiledExpression compile(List<CompiledExpression> operands, List<SourceLocation> operandLocations,
             SourceLocation location, Connective connective, boolean isEager) {
 
-        // Fold values at compile time, split remainder into pure and stream buckets.
+        // Fold values at compile time, split the remainder into pure and stream operands.
         // Kleene strong 3-valued logic: only the dominator folds
         // the whole node. A constant error or non-Boolean does not fold. The first
         // of them is kept so a later pure or stream dominator can still win.
@@ -208,12 +208,12 @@ public class NaryBooleanCompiler {
         }
 
         @Override
-        public BooleanExpression booleanExpression() {
-            val children = operands.stream().map(PureOperator::booleanExpression).toList();
+        public BooleanFormula booleanFormula() {
+            val children = operands.stream().map(PureOperator::booleanFormula).toList();
             if (connective == CONJUNCTION) {
-                return new BooleanExpression.And(children);
+                return new BooleanFormula.And(children);
             }
-            return new BooleanExpression.Or(children);
+            return new BooleanFormula.Or(children);
         }
     }
 

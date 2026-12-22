@@ -80,11 +80,11 @@ public class UnaryOperatorCompiler {
         }
 
         @Override
-        public BooleanExpression booleanExpression() {
+        public BooleanFormula booleanFormula() {
             if (opType == UnaryOperatorType.NOT) {
-                return new BooleanExpression.Not(operand.booleanExpression());
+                return new BooleanFormula.Not(operand.booleanFormula());
             }
-            return PureOperator.super.booleanExpression();
+            return PureOperator.super.booleanFormula();
         }
     }
 

@@ -23,35 +23,35 @@ import lombok.val;
 import java.util.*;
 
 /**
- * Variable order for the binary (non-equality) predicates in the SMTDD.
- * Predicates are sorted by formula frequency descending.
+ * The order in which the SMTDD decides the ungrouped predicates. They are
+ * sorted by the number of formulas they occur in, descending.
  */
 class BinaryVariableOrder {
 
     private final List<IndexPredicate>         predicates;
     private final Map<IndexPredicate, Integer> predicateToLevel;
-    private final BitSet[]                     erroredFormulasPerPredicate;
+    private final BitSet[]                     errorFallbackFormulasPerPredicate;
 
     /**
-     * Creates a variable order from the remaining (non-equality) predicates.
-     * Predicates are sorted by descending formula frequency so that
-     * high-discrimination predicates appear near the root, reducing
-     * average traversal depth. Ties are broken by semantic hash for
-     * deterministic ordering.
+     * Creates the order of the ungrouped predicates. They are sorted by the
+     * number of formulas they occur in, descending, so that the predicates that
+     * decide the most formulas are near the root, which shortens the average
+     * evaluation path. Ties are broken by semantic hash for a deterministic
+     * order.
      *
-     * @param remainingPredicates predicates not handled by equality groups
-     * @param formulasPerPredicate formula indices referencing each predicate
+     * @param ungroupedPredicates the predicates in no constant comparison group
+     * @param formulasPerPredicate per predicate, the formulas it occurs in
      */
-    BinaryVariableOrder(List<IndexPredicate> remainingPredicates,
+    BinaryVariableOrder(List<IndexPredicate> ungroupedPredicates,
             Map<IndexPredicate, List<Integer>> formulasPerPredicate) {
-        val sorted = new ArrayList<>(remainingPredicates);
+        val sorted = new ArrayList<>(ungroupedPredicates);
         sorted.sort(
                 Comparator.comparingInt((IndexPredicate p) -> -formulasPerPredicate.getOrDefault(p, List.of()).size())
                         .thenComparingLong(IndexPredicate::semanticHash));
 
-        this.predicates                  = sorted;
-        this.predicateToLevel            = new HashMap<>(sorted.size());
-        this.erroredFormulasPerPredicate = new BitSet[sorted.size()];
+        this.predicates                        = sorted;
+        this.predicateToLevel                  = new HashMap<>(sorted.size());
+        this.errorFallbackFormulasPerPredicate = new BitSet[sorted.size()];
 
         for (var level = 0; level < sorted.size(); level++) {
             val predicate = sorted.get(level);
@@ -61,13 +61,13 @@ class BinaryVariableOrder {
             for (val formulaIndex : formulas) {
                 bits.set(formulaIndex);
             }
-            erroredFormulasPerPredicate[level] = bits;
+            errorFallbackFormulasPerPredicate[level] = bits;
         }
     }
 
     /**
-     * Returns the level for the given predicate, or -1 if not in this order
-     * (meaning it's handled by an equality branch).
+     * Returns the level of the given predicate, or -1 if it is not in this order
+     * because it is a grouped predicate.
      */
     int levelOf(IndexPredicate predicate) {
         val level = predicateToLevel.get(predicate);
@@ -78,8 +78,8 @@ class BinaryVariableOrder {
         return predicates.get(level);
     }
 
-    BitSet erroredFormulas(int level) {
-        return erroredFormulasPerPredicate[level];
+    BitSet errorFallbackFormulas(int level) {
+        return errorFallbackFormulasPerPredicate[level];
     }
 
     int size() {

@@ -20,7 +20,7 @@ package io.sapl.compiler.index.canonical;
 import io.sapl.api.model.BooleanValue;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.compiler.document.CompiledDocument;
-import io.sapl.compiler.index.IndexReclassification;
+import io.sapl.compiler.index.DirectEvaluation;
 import io.sapl.compiler.index.PolicyMatches;
 import lombok.experimental.UtilityClass;
 import lombok.val;
@@ -62,10 +62,10 @@ class CanonicalIndexSearch {
      */
     static PolicyMatches searchKleene(CanonicalIndexData data, EvaluationContext ctx) {
         val classification = traverse(data, ctx);
-        return buildKleeneResult(classification.matchedFormulas(), classification.errorFormulas(), data, ctx);
+        return buildKleeneResult(classification.matchedFormulas(), classification.fallbackFormulas(), data, ctx);
     }
 
-    private record FormulaClassification(BitSet matchedFormulas, BitSet errorFormulas) {}
+    private record FormulaClassification(BitSet matchedFormulas, BitSet fallbackFormulas) {}
 
     private static FormulaClassification traverse(CanonicalIndexData data, EvaluationContext ctx) {
         val numberOfConjunctions = data.numberOfConjunctions();
@@ -79,7 +79,7 @@ class CanonicalIndexSearch {
         val remainingFormulasWithConjunction = data.numberOfFormulasWithConjunction().clone();
 
         val matchedFormulas  = new BitSet(numberOfFormulas);
-        val errorFormulas    = new BitSet(numberOfFormulas);
+        val fallbackFormulas = new BitSet(numberOfFormulas);
         val orphanedFormulas = new BitSet(numberOfFormulas);
         val predicates       = data.predicateOrder();
         val originalIndices  = data.predicateOriginalIndices();
@@ -97,30 +97,29 @@ class CanonicalIndexSearch {
 
             val evaluationResult = predicates.get(i).operator().evaluate(ctx);
 
-            // A non-Boolean predicate result (error, or any non-Boolean now that the
-            // body type-check is gone) is treated as a type error: route the formula to
-            // the suspect path and reconcile it through Kleene naive.
+            // A predicate result that is no Boolean, an error or any other value, is a
+            // type error. The formulas of the predicate fall back to direct evaluation.
             if (!(evaluationResult instanceof BooleanValue(var b))) {
                 eliminateAllPredicateConjunctions(p, data, candidateConjunctions, remainingFormulasWithConjunction,
-                        matchedFormulas, errorFormulas, orphanedFormulas, scratch);
+                        matchedFormulas, fallbackFormulas, orphanedFormulas, scratch);
                 continue;
             }
 
             val predicateTrue = b;
 
             findAndMarkSatisfied(p, predicateTrue, data, candidateConjunctions, trueLiteralCount, matchedFormulas,
-                    errorFormulas, remainingFormulasWithConjunction, scratch);
+                    fallbackFormulas, remainingFormulasWithConjunction, scratch);
 
             eliminateUnsatisfied(p, predicateTrue, data, candidateConjunctions, scratch);
         }
 
-        return new FormulaClassification(matchedFormulas, errorFormulas);
+        return new FormulaClassification(matchedFormulas, fallbackFormulas);
     }
 
     /**
      * Incremental search: yields true matches as {@link PolicyMatches} after each
-     * predicate evaluation and reconciles error-suspects into error matches once
-     * the walk completes. Stops when the callback returns false.
+     * predicate evaluation and yields the directly evaluated fallback documents
+     * once the walk completes. Stops when the callback returns false.
      *
      * @param data the precomputed index data structures
      * @param ctx the evaluation context for predicate evaluation
@@ -129,18 +128,17 @@ class CanonicalIndexSearch {
      */
     static void searchKleeneWhile(CanonicalIndexData data, EvaluationContext ctx,
             Predicate<PolicyMatches> shouldContinue) {
-        val errorFormulas = traverseWhile(data, ctx,
+        val fallbackFormulas = traverseWhile(data, ctx,
                 documents -> shouldContinue.test(new PolicyMatches(documents, List.of())));
-        if (errorFormulas != null) {
-            yieldReclassifiedSuspectsKleene(errorFormulas, data, ctx, shouldContinue);
+        if (fallbackFormulas != null) {
+            yieldDirectlyEvaluated(fallbackFormulas, data, ctx, shouldContinue);
         }
     }
 
     /**
      * Runs the incremental count-and-eliminate walk, yielding the documents of each
      * formula as it becomes matched through {@code yieldMatched}. Returns the
-     * error-suspect formulas after a full walk, or {@code null} if
-     * {@code yieldMatched}
+     * fallback formulas after a full walk, or {@code null} if {@code yieldMatched}
      * requested a stop.
      */
     private static @Nullable BitSet traverseWhile(CanonicalIndexData data, EvaluationContext ctx,
@@ -156,7 +154,7 @@ class CanonicalIndexSearch {
         val remainingFormulasWithConjunction = data.numberOfFormulasWithConjunction().clone();
 
         val matchedFormulas  = new BitSet(numberOfFormulas);
-        val errorFormulas    = new BitSet(numberOfFormulas);
+        val fallbackFormulas = new BitSet(numberOfFormulas);
         val orphanedFormulas = new BitSet(numberOfFormulas);
         val predicates       = data.predicateOrder();
         val originalIndices  = data.predicateOriginalIndices();
@@ -174,26 +172,25 @@ class CanonicalIndexSearch {
 
             val evaluationResult = predicates.get(i).operator().evaluate(ctx);
 
-            // A non-Boolean predicate result (error, or any non-Boolean now that the
-            // body type-check is gone) is treated as a type error: route the formula to
-            // the suspect path and reconcile it through Kleene naive.
+            // A predicate result that is no Boolean, an error or any other value, is a
+            // type error. The formulas of the predicate fall back to direct evaluation.
             if (!(evaluationResult instanceof BooleanValue(var b))) {
                 eliminateAllPredicateConjunctions(p, data, candidateConjunctions, remainingFormulasWithConjunction,
-                        matchedFormulas, errorFormulas, orphanedFormulas, scratch);
+                        matchedFormulas, fallbackFormulas, orphanedFormulas, scratch);
                 continue;
             }
 
             val predicateTrue = b;
 
             if (!yieldAndMarkSatisfied(p, predicateTrue, data, candidateConjunctions, trueLiteralCount, matchedFormulas,
-                    errorFormulas, remainingFormulasWithConjunction, scratch, yieldMatched)) {
+                    fallbackFormulas, remainingFormulasWithConjunction, scratch, yieldMatched)) {
                 return null;
             }
 
             eliminateUnsatisfied(p, predicateTrue, data, candidateConjunctions, scratch);
         }
 
-        return errorFormulas;
+        return fallbackFormulas;
     }
 
     private static boolean intersects(BitSet a, BitSet b) {
@@ -207,7 +204,7 @@ class CanonicalIndexSearch {
     }
 
     private static void findAndMarkSatisfied(int p, boolean predicateTrue, CanonicalIndexData data,
-            BitSet candidateConjunctions, int[] trueLiteralCount, BitSet matchedFormulas, BitSet errorFormulas,
+            BitSet candidateConjunctions, int[] trueLiteralCount, BitSet matchedFormulas, BitSet fallbackFormulas,
             int[] remainingFormulasWithConjunction, BitSet scratch) {
         val trueLiterals = predicateTrue ? data.falseForFalsePredicate()[p] : data.falseForTruePredicate()[p];
         andInto(scratch, trueLiterals, candidateConjunctions);
@@ -217,8 +214,8 @@ class CanonicalIndexSearch {
             if (trueLiteralCount[c] == data.numberOfLiteralsInConjunction()[c]) {
                 candidateConjunctions.clear(c);
                 for (val f : data.conjunctionToFormulaIndices()[c]) {
-                    // Suspect formulas already released their siblings and will be reclassified.
-                    if (!errorFormulas.get(f) && !matchedFormulas.get(f)) {
+                    // Fallback formulas already released their siblings and are evaluated directly.
+                    if (!fallbackFormulas.get(f) && !matchedFormulas.get(f)) {
                         matchedFormulas.set(f);
                         orphanSiblingConjunctions(f, data, candidateConjunctions, remainingFormulasWithConjunction);
                     }
@@ -228,7 +225,7 @@ class CanonicalIndexSearch {
     }
 
     private static boolean yieldAndMarkSatisfied(int p, boolean predicateTrue, CanonicalIndexData data,
-            BitSet candidateConjunctions, int[] trueLiteralCount, BitSet matchedFormulas, BitSet errorFormulas,
+            BitSet candidateConjunctions, int[] trueLiteralCount, BitSet matchedFormulas, BitSet fallbackFormulas,
             int[] remainingFormulasWithConjunction, BitSet scratch, Predicate<List<CompiledDocument>> yieldMatched) {
         val trueLiterals = predicateTrue ? data.falseForFalsePredicate()[p] : data.falseForTruePredicate()[p];
         andInto(scratch, trueLiterals, candidateConjunctions);
@@ -238,7 +235,7 @@ class CanonicalIndexSearch {
             if (trueLiteralCount[c] == data.numberOfLiteralsInConjunction()[c]) {
                 candidateConjunctions.clear(c);
                 for (val f : data.conjunctionToFormulaIndices()[c]) {
-                    if (!errorFormulas.get(f) && !matchedFormulas.get(f)) {
+                    if (!fallbackFormulas.get(f) && !matchedFormulas.get(f)) {
                         matchedFormulas.set(f);
                         orphanSiblingConjunctions(f, data, candidateConjunctions, remainingFormulasWithConjunction);
                         if (!yieldMatched.test(data.formulaDocuments().get(f))) {
@@ -268,15 +265,15 @@ class CanonicalIndexSearch {
         }
     }
 
-    private static void yieldReclassifiedSuspectsKleene(BitSet errorFormulas, CanonicalIndexData data,
-            EvaluationContext ctx, Predicate<PolicyMatches> shouldContinue) {
-        val suspects = suspectDocuments(errorFormulas, data);
-        if (suspects.isEmpty()) {
+    private static void yieldDirectlyEvaluated(BitSet fallbackFormulas, CanonicalIndexData data, EvaluationContext ctx,
+            Predicate<PolicyMatches> shouldContinue) {
+        val fallbackDocuments = fallbackDocuments(fallbackFormulas, data);
+        if (fallbackDocuments.isEmpty()) {
             return;
         }
         val trueMatches  = new ArrayList<CompiledDocument>();
         val errorMatches = new ArrayList<PolicyMatches.ErrorMatch>();
-        IndexReclassification.reclassifySuspectsKleene(suspects, ctx, trueMatches, errorMatches);
+        DirectEvaluation.evaluateDirectly(fallbackDocuments, ctx, trueMatches, errorMatches);
         for (val errorMatch : errorMatches) {
             if (!shouldContinue.test(new PolicyMatches(List.of(), List.of(errorMatch)))) {
                 return;
@@ -289,34 +286,34 @@ class CanonicalIndexSearch {
         }
     }
 
-    private static List<CompiledDocument> suspectDocuments(BitSet errorFormulas, CanonicalIndexData data) {
-        val suspects = new ArrayList<CompiledDocument>();
-        for (var f = errorFormulas.nextSetBit(0); f >= 0; f = errorFormulas.nextSetBit(f + 1)) {
-            suspects.addAll(data.formulaDocuments().get(f));
+    private static List<CompiledDocument> fallbackDocuments(BitSet fallbackFormulas, CanonicalIndexData data) {
+        val fallbackDocuments = new ArrayList<CompiledDocument>();
+        for (var f = fallbackFormulas.nextSetBit(0); f >= 0; f = fallbackFormulas.nextSetBit(f + 1)) {
+            fallbackDocuments.addAll(data.formulaDocuments().get(f));
         }
-        return suspects;
+        return fallbackDocuments;
     }
 
     private static void eliminateAllPredicateConjunctions(int p, CanonicalIndexData data, BitSet candidateConjunctions,
-            int[] remainingFormulasWithConjunction, BitSet matchedFormulas, BitSet errorFormulas,
+            int[] remainingFormulasWithConjunction, BitSet matchedFormulas, BitSet fallbackFormulas,
             BitSet orphanedFormulas, BitSet scratch) {
         andInto(scratch, data.conjunctionsWithPredicate()[p], candidateConjunctions);
         candidateConjunctions.andNot(scratch);
 
         for (var c = scratch.nextSetBit(0); c >= 0; c = scratch.nextSetBit(c + 1)) {
-            markConjunctionFormulas(c, data, matchedFormulas, errorFormulas);
+            markConjunctionFormulas(c, data, matchedFormulas, fallbackFormulas);
             for (val f : data.conjunctionToFormulaIndices()[c]) {
-                // A formula referencing the errored predicate in more than one conjunction
-                // resolves once, so its siblings are decremented once. Decrementing per
-                // errored conjunction drives a shared conjunction's count below its true
-                // users and silently drops a sibling policy.
+                // A formula referencing the predicate that evaluated to an error in more
+                // than one conjunction resolves once, so its siblings are decremented once.
+                // Decrementing per cleared conjunction drives a shared conjunction's count
+                // below its true users and silently drops a sibling policy.
                 if (!matchedFormulas.get(f) && !orphanedFormulas.get(f)) {
                     orphanedFormulas.set(f);
                     for (val sibling : data.formulaConjunctionIndices()[f]) {
                         remainingFormulasWithConjunction[sibling]--;
                         if (remainingFormulasWithConjunction[sibling] <= 0) {
                             candidateConjunctions.clear(sibling);
-                            markConjunctionFormulas(sibling, data, matchedFormulas, errorFormulas);
+                            markConjunctionFormulas(sibling, data, matchedFormulas, fallbackFormulas);
                         }
                     }
                 }
@@ -325,33 +322,32 @@ class CanonicalIndexSearch {
     }
 
     /**
-     * Flags every unmatched formula that contains the given conjunction as an
-     * error-suspect. A conjunction cleared on the error path (the errored
-     * predicate's own conjunctions and any orphaned siblings) leaves the
-     * affected formulas unresolved by the index, so they are reconciled through
-     * Kleene naive evaluation rather than silently dropped.
+     * Marks every unmatched formula that contains the given conjunction as a
+     * fallback formula. A conjunction cleared after an error (the conjunctions of
+     * the predicate that evaluated to an error and any orphaned siblings) leaves
+     * its formulas undecided by the index, so they fall back to direct evaluation
+     * rather than being silently dropped.
      */
     private static void markConjunctionFormulas(int conjunction, CanonicalIndexData data, BitSet matchedFormulas,
-            BitSet errorFormulas) {
+            BitSet fallbackFormulas) {
         for (val formulaIndex : data.conjunctionToFormulaIndices()[conjunction]) {
             if (!matchedFormulas.get(formulaIndex)) {
-                errorFormulas.set(formulaIndex);
+                fallbackFormulas.set(formulaIndex);
             }
         }
     }
 
-    private static PolicyMatches buildKleeneResult(BitSet matchedFormulas, BitSet errorFormulas,
+    private static PolicyMatches buildKleeneResult(BitSet matchedFormulas, BitSet fallbackFormulas,
             CanonicalIndexData data, EvaluationContext ctx) {
         val trueMatches = new ArrayList<CompiledDocument>();
         for (var f = matchedFormulas.nextSetBit(0); f >= 0; f = matchedFormulas.nextSetBit(f + 1)) {
-            if (errorFormulas.get(f)) {
+            if (fallbackFormulas.get(f)) {
                 continue;
             }
             trueMatches.addAll(data.formulaDocuments().get(f));
         }
         val errorMatches = new ArrayList<PolicyMatches.ErrorMatch>();
-        IndexReclassification.reclassifySuspectsKleene(suspectDocuments(errorFormulas, data), ctx, trueMatches,
-                errorMatches);
+        DirectEvaluation.evaluateDirectly(fallbackDocuments(fallbackFormulas, data), ctx, trueMatches, errorMatches);
         return new PolicyMatches(trueMatches, errorMatches);
     }
 

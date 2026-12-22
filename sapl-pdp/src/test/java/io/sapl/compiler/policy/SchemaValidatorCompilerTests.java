@@ -435,7 +435,7 @@ class SchemaValidatorCompilerTests {
                     enforcedSchema(SubscriptionElement.SUBJECT, NUMBER_SCHEMA),
                     enforcedSchema(SubscriptionElement.RESOURCE, BOOLEAN_SCHEMA));
             val validator = (PureOperator) compileValidator(schemas, compilationContext());
-            assertThat(shape(validator.booleanExpression())).isEqualTo(List.of("AND", List.of(
+            assertThat(shape(validator.booleanFormula())).isEqualTo(List.of("AND", List.of(
                     List.of("OR",
                             List.of(predicate(SubscriptionElement.SUBJECT, STRING_SCHEMA),
                                     predicate(SubscriptionElement.SUBJECT, NUMBER_SCHEMA))),
@@ -446,15 +446,15 @@ class SchemaValidatorCompilerTests {
             return element + " " + schema;
         }
 
-        private static Object shape(BooleanExpression expression) {
+        private static Object shape(BooleanFormula expression) {
             return switch (expression) {
-            case BooleanExpression.And(var operands)   ->
+            case BooleanFormula.And(var operands)   ->
                 List.of("AND", operands.stream().map(IndexPredicateTests::shape).toList());
-            case BooleanExpression.Or(var operands)    ->
+            case BooleanFormula.Or(var operands)    ->
                 List.of("OR", operands.stream().map(IndexPredicateTests::shape).toList());
-            case BooleanExpression.Not(var operand)    -> List.of("NOT", shape(operand));
-            case BooleanExpression.Constant(var value) -> value;
-            case BooleanExpression.Atom(var predicate) -> predicate
+            case BooleanFormula.Not(var operand)    -> List.of("NOT", shape(operand));
+            case BooleanFormula.Constant(var value) -> value;
+            case BooleanFormula.Atom(var predicate) -> predicate
                     .operator() instanceof SchemaValidatorCompiler.PrecompiledSchemaValidator(var element, var source, var ignoredSchema, var ignoredLocation)
                             ? predicate(element, source)
                             : predicate.operator().getClass().getSimpleName();

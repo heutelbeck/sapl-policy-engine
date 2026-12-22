@@ -17,9 +17,9 @@
  */
 package io.sapl.compiler.index.smtdd;
 
-import io.sapl.api.model.BooleanExpression;
-import io.sapl.api.model.BooleanExpression.And;
-import io.sapl.api.model.BooleanExpression.Atom;
+import io.sapl.api.model.BooleanFormula;
+import io.sapl.api.model.BooleanFormula.And;
+import io.sapl.api.model.BooleanFormula.Atom;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.compiler.expressions.CompilerOptions;
@@ -47,105 +47,104 @@ class SmtddEvaluatorTests {
     }
 
     @Nested
-    @DisplayName("equality branch routing")
-    class EqualityBranchRoutingTests {
+    @DisplayName("grouped comparison node")
+    class GroupedComparisonNodeRoutingTests {
 
         @Test
-        @DisplayName("operand value routes to correct branch")
+        @DisplayName("the value of the operand leads to the child of its constant")
         void whenOperandMatchesThenCorrectFormulaMatched() {
-            val operand     = stubOperand(100L);
-            val expressions = List.<BooleanExpression>of(new Atom(eqPredicate(operand, Value.of("a"))),
+            val operand  = stubOperand(100L);
+            val formulas = List.<BooleanFormula>of(new Atom(eqPredicate(operand, Value.of("a"))),
                     new Atom(eqPredicate(operand, Value.of("b"))));
 
-            val evaluator = buildEvaluator(expressions);
+            val evaluator = buildEvaluator(formulas);
 
             OPERATOR_RESULTS.put(100L, Value.of("a"));
             val matchA = evaluate(evaluator);
-            assertThat(matchA.matched()).satisfies(m -> {
+            assertThat(matchA.matchedFormulas()).satisfies(m -> {
                 assertThat(m.get(0)).isTrue();
                 assertThat(m.get(1)).isFalse();
             });
 
             OPERATOR_RESULTS.put(100L, Value.of("b"));
             val matchB = evaluate(evaluator);
-            assertThat(matchB.matched()).satisfies(m -> {
+            assertThat(matchB.matchedFormulas()).satisfies(m -> {
                 assertThat(m.get(0)).isFalse();
                 assertThat(m.get(1)).isTrue();
             });
         }
 
         @Test
-        @DisplayName("unknown operand value routes to default (no match)")
+        @DisplayName("a value that is no constant leads to the default child and no formula matches")
         void whenUnknownValueThenNoMatch() {
-            val operand     = stubOperand(100L);
-            val expressions = List.<BooleanExpression>of(new Atom(eqPredicate(operand, Value.of("a"))),
+            val operand  = stubOperand(100L);
+            val formulas = List.<BooleanFormula>of(new Atom(eqPredicate(operand, Value.of("a"))),
                     new Atom(eqPredicate(operand, Value.of("b"))));
 
-            val evaluator = buildEvaluator(expressions);
+            val evaluator = buildEvaluator(formulas);
 
             OPERATOR_RESULTS.put(100L, Value.of("unknown"));
             val result = evaluate(evaluator);
-            assertThat(result.matched().isEmpty()).isTrue();
+            assertThat(result.matchedFormulas().isEmpty()).isTrue();
         }
 
         @Test
-        @DisplayName("operand error kills all affected formulas")
-        void whenOperandErrorThenFormulasErrored() {
-            val operand     = stubOperand(100L);
-            val expressions = List.<BooleanExpression>of(new Atom(eqPredicate(operand, Value.of("a"))),
+        @DisplayName("an error of the operand makes all error fallback formulas fall back")
+        void whenOperandErrorThenFormulasFallBack() {
+            val operand  = stubOperand(100L);
+            val formulas = List.<BooleanFormula>of(new Atom(eqPredicate(operand, Value.of("a"))),
                     new Atom(eqPredicate(operand, Value.of("b"))));
 
-            val evaluator = buildEvaluator(expressions);
+            val evaluator = buildEvaluator(formulas);
 
             OPERATOR_RESULTS.put(100L, new ErrorValue("broken"));
             val result = evaluate(evaluator);
             assertThat(result).satisfies(r -> {
-                assertThat(r.matched().isEmpty()).isTrue();
-                assertThat(r.errored().get(0)).isTrue();
-                assertThat(r.errored().get(1)).isTrue();
+                assertThat(r.matchedFormulas().isEmpty()).isTrue();
+                assertThat(r.fallbackFormulas().get(0)).isTrue();
+                assertThat(r.fallbackFormulas().get(1)).isTrue();
                 assertThat(r.firstError()).isNotNull();
             });
         }
     }
 
     @Nested
-    @DisplayName("mixed equality + binary predicates")
-    class MixedPredicateTests {
+    @DisplayName("grouped and ungrouped predicates")
+    class GroupedAndUngroupedPredicateTests {
 
         @Test
-        @DisplayName("EQ branch followed by binary predicate evaluation")
-        void whenEqAndBinaryThenBothEvaluated() {
-            val operand     = stubOperand(100L);
-            val binaryPred  = configurablePredicate(1L);
-            val expressions = List.<BooleanExpression>of(
-                    new And(new Atom(eqPredicate(operand, Value.of("a"))), new Atom(binaryPred)),
+        @DisplayName("a grouped comparison node is followed by a predicate node")
+        void whenGroupedAndUngroupedPredicateThenBothEvaluated() {
+            val operand            = stubOperand(100L);
+            val ungroupedPredicate = configurablePredicate(1L);
+            val formulas           = List.<BooleanFormula>of(
+                    new And(new Atom(eqPredicate(operand, Value.of("a"))), new Atom(ungroupedPredicate)),
                     new Atom(eqPredicate(operand, Value.of("b"))));
 
-            val evaluator = buildEvaluator(expressions);
+            val evaluator = buildEvaluator(formulas);
 
-            // EQ matches "a", binary true -> formula 0 matches
+            // The operand is "a" and the ungrouped predicate is true, so formula 0 matches.
             OPERATOR_RESULTS.put(100L, Value.of("a"));
             PREDICATE_RESULTS.put(1L, Value.TRUE);
-            assertThat(evaluate(evaluator).matched()).satisfies(m -> {
+            assertThat(evaluate(evaluator).matchedFormulas()).satisfies(m -> {
                 assertThat(m.get(0)).isTrue();
                 assertThat(m.get(1)).isFalse();
             });
 
-            // EQ matches "a", binary false -> no match
+            // The operand is "a" and the ungrouped predicate is false, so no formula matches.
             PREDICATE_RESULTS.put(1L, Value.FALSE);
-            assertThat(evaluate(evaluator).matched().isEmpty()).isTrue();
+            assertThat(evaluate(evaluator).matchedFormulas().isEmpty()).isTrue();
         }
     }
 
     record EvaluatorContext(SmtddNode root, BinaryVariableOrder binaryOrder) {}
 
-    private static EvaluatorContext buildEvaluator(List<BooleanExpression> expressions) {
-        val predicatesPerFormula = extractPredicates(expressions);
+    private static EvaluatorContext buildEvaluator(List<BooleanFormula> formulas) {
+        val predicatesPerFormula = extractPredicates(formulas);
         val analysis             = SemanticVariableOrder.analyze(predicatesPerFormula);
-        val root                 = SmtddBuilder.build(analysis, expressions, 0,
-                CompilerOptions.DEFAULTS.maxIndexDepth());
-        val binaryOrder          = new BinaryVariableOrder(analysis.remainingPredicates(),
-                analysis.formulasPerRemainingPredicate());
+        val root                 = SmtddBuilder.build(analysis, formulas, 0, CompilerOptions.DEFAULTS.maxIndexDepth());
+        val binaryOrder          = new BinaryVariableOrder(analysis.ungroupedPredicates(),
+                analysis.formulasPerUngroupedPredicate());
         return new EvaluatorContext(root, binaryOrder);
     }
 

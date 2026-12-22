@@ -26,9 +26,9 @@ import io.sapl.compiler.index.SemanticHashing;
 /**
  * A pure operator that always evaluates to a fixed error. Surfaces a constant
  * error operand, folded out of an AND/OR under Kleene semantics, to the policy
- * index as an atomic predicate. The index then treats the document as
- * error-suspect and reconciles it through Kleene naive evaluation, instead of
- * silently dropping the error and reporting the document as a plain match.
+ * index as an atomic predicate. The formula of the document then falls back to
+ * direct evaluation, instead of the index silently dropping the error and
+ * reporting the document as a plain match.
  *
  * @param error the constant error this operand always yields
  * @param location the source location of the folded operand

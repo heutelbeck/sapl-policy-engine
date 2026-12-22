@@ -17,11 +17,11 @@
  */
 package io.sapl.compiler.expressions;
 
-import io.sapl.api.model.BooleanExpression;
-import io.sapl.api.model.BooleanExpression.And;
-import io.sapl.api.model.BooleanExpression.Atom;
-import io.sapl.api.model.BooleanExpression.Not;
-import io.sapl.api.model.BooleanExpression.Or;
+import io.sapl.api.model.BooleanFormula;
+import io.sapl.api.model.BooleanFormula.And;
+import io.sapl.api.model.BooleanFormula.Atom;
+import io.sapl.api.model.BooleanFormula.Not;
+import io.sapl.api.model.BooleanFormula.Or;
 import io.sapl.api.model.PureOperator;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
@@ -37,8 +37,8 @@ import static io.sapl.util.SaplTesting.compileExpression;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-@DisplayName("BooleanExpression extraction from PureOperator")
-class BooleanExpressionExtractionTests {
+@DisplayName("BooleanFormula extraction from PureOperator")
+class BooleanFormulaExtractionTests {
 
     @Nested
     @DisplayName("non-Boolean operators return Atom")
@@ -48,7 +48,7 @@ class BooleanExpressionExtractionTests {
         @MethodSource
         void whenNonBooleanThenAtom(String description, String expression) {
             assertThat(compileExpression(expression)).isInstanceOf(PureOperator.class)
-                    .satisfies(c -> assertThat(((PureOperator) c).booleanExpression()).isInstanceOf(Atom.class));
+                    .satisfies(c -> assertThat(((PureOperator) c).booleanFormula()).isInstanceOf(Atom.class));
         }
 
         static Stream<Arguments> whenNonBooleanThenAtom() {
@@ -64,10 +64,10 @@ class BooleanExpressionExtractionTests {
         @ParameterizedTest(name = "{0}")
         @MethodSource
         void whenBinaryBooleanThenCorrectType(String description, String expression,
-                Class<? extends BooleanExpression> expectedType) {
+                Class<? extends BooleanFormula> expectedType) {
             val compiled = compileExpression(expression);
             assertThat(compiled).isInstanceOf(PureOperator.class).satisfies(c -> {
-                val expr = ((PureOperator) c).booleanExpression();
+                val expr = ((PureOperator) c).booleanFormula();
                 assertThat(expr).isInstanceOf(expectedType);
                 assertThat(switch (expr) {
                 case And(var ops) -> ops;
@@ -90,7 +90,7 @@ class BooleanExpressionExtractionTests {
         @Test
         @DisplayName("AND inside OR preserves structure")
         void whenAndInsideOrThenPreservesNesting() {
-            val expr = extractBooleanExpression("((subject.x == 1) && (subject.y == 2)) || (resource.z == 3)");
+            val expr = extractBooleanFormula("((subject.x == 1) && (subject.y == 2)) || (resource.z == 3)");
 
             assertThat(expr).isInstanceOf(Or.class);
             assertThat(((Or) expr).operands()).hasSize(2).satisfies(ops -> {
@@ -102,7 +102,7 @@ class BooleanExpressionExtractionTests {
         @Test
         @DisplayName("OR inside AND preserves structure")
         void whenOrInsideAndThenPreservesNesting() {
-            val expr = extractBooleanExpression("(subject.x == 1) && ((subject.y == 2) || (resource.z == 3))");
+            val expr = extractBooleanFormula("(subject.x == 1) && ((subject.y == 2) || (resource.z == 3))");
 
             assertThat(expr).isInstanceOf(And.class);
             assertThat(((And) expr).operands()).hasSize(2).satisfies(ops -> {
@@ -114,7 +114,7 @@ class BooleanExpressionExtractionTests {
         @Test
         @DisplayName("NOT of AND preserves structure")
         void whenNotOfAndThenNotWrappingAnd() {
-            val expr = extractBooleanExpression("!((subject.x == 1) && (resource.y == 2))");
+            val expr = extractBooleanFormula("!((subject.x == 1) && (resource.y == 2))");
 
             assertThat(expr).isInstanceOf(Not.class)
                     .satisfies(e -> assertThat(((Not) e).operand()).isInstanceOf(And.class));
@@ -123,7 +123,7 @@ class BooleanExpressionExtractionTests {
         @Test
         @DisplayName("deeply nested Boolean tree")
         void whenDeeplyNestedThenFullStructurePreserved() {
-            val expr = extractBooleanExpression(
+            val expr = extractBooleanFormula(
                     "((subject.a == 1) && (subject.b == 2)) || !((resource.c == 3) || (action == \"read\"))");
 
             assertThat(expr).isInstanceOf(Or.class);
@@ -139,14 +139,14 @@ class BooleanExpressionExtractionTests {
         @DisplayName("negated comparison folds to atom, not Not")
         void whenNegatedComparisonThenFoldedToAtom() {
             assertThat(compileExpression("!(subject.x == 1)")).isInstanceOf(PureOperator.class)
-                    .satisfies(c -> assertThat(((PureOperator) c).booleanExpression()).isInstanceOf(Atom.class));
+                    .satisfies(c -> assertThat(((PureOperator) c).booleanFormula()).isInstanceOf(Atom.class));
         }
     }
 
-    private static BooleanExpression extractBooleanExpression(String expression) {
+    private static BooleanFormula extractBooleanFormula(String expression) {
         val compiled = compileExpression(expression);
         assertThat(compiled).isInstanceOf(PureOperator.class);
-        return ((PureOperator) compiled).booleanExpression();
+        return ((PureOperator) compiled).booleanFormula();
     }
 
 }

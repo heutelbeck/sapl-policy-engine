@@ -17,9 +17,9 @@
  */
 package io.sapl.compiler.index;
 
-import io.sapl.api.model.BooleanExpression.And;
-import io.sapl.api.model.BooleanExpression.Atom;
-import io.sapl.api.model.BooleanExpression.Or;
+import io.sapl.api.model.BooleanFormula.And;
+import io.sapl.api.model.BooleanFormula.Atom;
+import io.sapl.api.model.BooleanFormula.Or;
 import io.sapl.api.model.*;
 import io.sapl.ast.Outcome;
 import io.sapl.ast.VoterMetadata;
@@ -82,19 +82,19 @@ public class IndexTestFixtures {
      * Builds {@code (a OR b) AND (c OR d) AND ...} over {@code conjunctions}
      * disjunctions of fresh atoms, whose DNF expands to 2^conjunctions clauses.
      */
-    public static BooleanExpression andOfOrs(int conjunctions) {
-        val groups = new ArrayList<BooleanExpression>(conjunctions);
+    public static BooleanFormula andOfOrs(int conjunctions) {
+        val groups = new ArrayList<BooleanFormula>(conjunctions);
         for (int i = 0; i < conjunctions; i++) {
             groups.add(new Or(atom(2L * i + 1), atom(2L * i + 2)));
         }
         return new And(groups);
     }
 
-    public static CompiledDocument documentWithApplicability(String name, BooleanExpression expression) {
-        return stubDocumentWithApplicability(name, operatorReturning(expression));
+    public static CompiledDocument documentWithApplicability(String name, BooleanFormula formula) {
+        return stubDocumentWithApplicability(name, operatorReturning(formula));
     }
 
-    private static PureOperator operatorReturning(BooleanExpression expression) {
+    private static PureOperator operatorReturning(BooleanFormula formula) {
         return new PureOperator() {
             @Override
             public Value evaluate(EvaluationContext ctx) {
@@ -113,12 +113,12 @@ public class IndexTestFixtures {
 
             @Override
             public long semanticHash() {
-                return expression.hashCode();
+                return formula.hashCode();
             }
 
             @Override
-            public BooleanExpression booleanExpression() {
-                return expression;
+            public BooleanFormula booleanFormula() {
+                return formula;
             }
         };
     }

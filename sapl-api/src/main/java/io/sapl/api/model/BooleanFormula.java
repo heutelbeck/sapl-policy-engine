@@ -20,26 +20,26 @@ package io.sapl.api.model;
 import java.util.List;
 
 /**
- * A Boolean expression tree over index predicates. This is the intermediate
- * representation extracted from compiled {@code PureOperator} trees before
- * normalization to DNF.
+ * The Boolean structure of a compiled expression over index predicates. A
+ * policy index builds on the formula of the applicability of each document.
  * <p>
- * The tree preserves the Boolean structure (AND/OR/NOT) while treating
- * non-Boolean sub-expressions as opaque atomic predicates.
+ * The formula preserves the Boolean structure (AND/OR/NOT) and treats every
+ * other sub-expression as an atomic predicate that the index does not take
+ * apart.
  */
-public sealed interface BooleanExpression {
+public sealed interface BooleanFormula {
 
     /**
      * Conjunction: all operands must be true.
      *
      * @param operands the conjuncts
      */
-    record And(List<BooleanExpression> operands) implements BooleanExpression {
-        public And(List<BooleanExpression> operands) {
+    record And(List<BooleanFormula> operands) implements BooleanFormula {
+        public And(List<BooleanFormula> operands) {
             this.operands = List.copyOf(operands);
         }
 
-        public And(BooleanExpression... operands) {
+        public And(BooleanFormula... operands) {
             this(List.of(operands));
         }
     }
@@ -49,12 +49,12 @@ public sealed interface BooleanExpression {
      *
      * @param operands the disjuncts
      */
-    record Or(List<BooleanExpression> operands) implements BooleanExpression {
-        public Or(List<BooleanExpression> operands) {
+    record Or(List<BooleanFormula> operands) implements BooleanFormula {
+        public Or(List<BooleanFormula> operands) {
             this.operands = List.copyOf(operands);
         }
 
-        public Or(BooleanExpression... operands) {
+        public Or(BooleanFormula... operands) {
             this(List.of(operands));
         }
     }
@@ -62,22 +62,22 @@ public sealed interface BooleanExpression {
     /**
      * Negation: the operand must be false.
      *
-     * @param operand the expression to negate
+     * @param operand the formula to negate
      */
-    record Not(BooleanExpression operand) implements BooleanExpression {}
+    record Not(BooleanFormula operand) implements BooleanFormula {}
 
     /**
-     * An atomic predicate: a leaf in the Boolean tree.
+     * A predicate, which the formula does not take apart.
      *
      * @param predicate the index predicate
      */
-    record Atom(IndexPredicate predicate) implements BooleanExpression {}
+    record Atom(IndexPredicate predicate) implements BooleanFormula {}
 
     /**
      * A Boolean constant.
      *
      * @param value true or false
      */
-    record Constant(boolean value) implements BooleanExpression {}
+    record Constant(boolean value) implements BooleanFormula {}
 
 }

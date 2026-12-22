@@ -17,8 +17,8 @@
  */
 package io.sapl.compiler.index.smtdd;
 
-import io.sapl.compiler.index.smtdd.SmtddNode.BinaryDecision;
-import io.sapl.compiler.index.smtdd.SmtddNode.Terminal;
+import io.sapl.compiler.index.smtdd.SmtddNode.PredicateNode;
+import io.sapl.compiler.index.smtdd.SmtddNode.TerminalNode;
 import lombok.val;
 
 import java.util.BitSet;
@@ -28,93 +28,94 @@ import java.util.Map;
 import static java.lang.System.identityHashCode;
 
 /**
- * Interns SMTDD Terminal and BinaryDecision nodes for structural sharing.
- * EqualityBranch nodes are few and unique, so they are not interned.
+ * Interns the terminal nodes and predicate nodes of an SMTDD for structural
+ * sharing. Grouped comparison nodes are few and unique, so they are not
+ * interned.
  */
 class SmtddUniqueTable {
 
     private static final BitSet EMPTY_BITSET = new BitSet();
 
-    static final Terminal EMPTY = new Terminal(EMPTY_BITSET);
+    static final TerminalNode EMPTY = new TerminalNode(EMPTY_BITSET);
 
-    private final Map<Terminal, Terminal>          terminals      = new HashMap<>();
-    private final Map<DecisionKey, BinaryDecision> decisions      = new HashMap<>();
-    private final BitSet                           positiveLevels = new BitSet();
-    private final BitSet                           negativeLevels = new BitSet();
+    private final Map<TerminalNode, TerminalNode>      terminalNodes  = new HashMap<>();
+    private final Map<PredicateNodeKey, PredicateNode> predicateNodes = new HashMap<>();
+    private final BitSet                               positiveLevels = new BitSet();
+    private final BitSet                               negativeLevels = new BitSet();
 
     SmtddUniqueTable() {
-        terminals.put(EMPTY, EMPTY);
+        terminalNodes.put(EMPTY, EMPTY);
     }
 
     /**
-     * Returns the canonical terminal for the given matched formulas. Empty
+     * Returns the canonical terminal node for the given matched formulas. Empty
      * bitsets always return the shared {@link #EMPTY} instance. Equal
      * bitsets are interned to the same object for identity-based caching.
      *
-     * @param matched formula indices satisfied along this path
+     * @param matchedFormulas the formulas that are true on the evaluation path
      * @return the interned terminal node
      */
-    Terminal terminal(BitSet matched) {
-        if (matched.isEmpty()) {
+    TerminalNode terminalNode(BitSet matchedFormulas) {
+        if (matchedFormulas.isEmpty()) {
             return EMPTY;
         }
-        val candidate = new Terminal(matched);
-        return terminals.computeIfAbsent(candidate, k -> k);
+        val candidate = new TerminalNode(matchedFormulas);
+        return terminalNodes.computeIfAbsent(candidate, k -> k);
     }
 
     /**
-     * Returns the binary decision of a literal, which leads to {@code matched}
+     * Returns the predicate node of a literal, which leads to {@code matched}
      * where its predicate is true, or where it is false if the literal is
      * negated. Both polarities route errors to EMPTY.
      *
      * @param level predicate index in the binary variable order
-     * @param matched terminal reached when the literal holds
+     * @param matched terminal node reached when the literal holds
      * @param negated whether the literal is the negation of its predicate
-     * @return the interned decision node
+     * @return the interned predicate node
      */
-    SmtddNode literal(int level, Terminal matched, boolean negated) {
+    SmtddNode literal(int level, TerminalNode matched, boolean negated) {
         if (negated) {
             negativeLevels.set(level);
-            return binaryDecision(level, EMPTY, matched, EMPTY);
+            return predicateNode(level, EMPTY, matched, EMPTY);
         }
         positiveLevels.set(level);
-        return binaryDecision(level, matched, EMPTY, EMPTY);
+        return predicateNode(level, matched, EMPTY, EMPTY);
     }
 
     /**
-     * Returns the canonical binary decision node for the given children.
-     * Structurally equal decisions are interned to the same instance. If all
-     * three children are the same object, the redundant node is collapsed and the
-     * shared child is returned directly, except at a level used in both
+     * Returns the canonical predicate node for the given children.
+     * Structurally equal predicate nodes are interned to the same instance. If
+     * all three children are the same object, the redundant node is collapsed and
+     * the shared child is returned directly, except at a level used in both
      * polarities. Both literal polarities route errors to EMPTY, so there even
-     * identical children can hide an error. The evaluator records the affected
-     * formulas for reclassification only when it visits the decision.
+     * identical children can hide an error. The evaluator records the error
+     * fallback formulas for direct evaluation only when it visits the node.
      *
      * @param level predicate index in the binary variable order
      * @param trueChild child when predicate is true
      * @param falseChild child when predicate is false
      * @param errorChild child when predicate errors
-     * @return the interned decision node, or the child if redundant
+     * @return the interned predicate node, or the child if redundant
      */
-    SmtddNode binaryDecision(int level, SmtddNode trueChild, SmtddNode falseChild, SmtddNode errorChild) {
+    SmtddNode predicateNode(int level, SmtddNode trueChild, SmtddNode falseChild, SmtddNode errorChild) {
         if (trueChild == falseChild && falseChild == errorChild
                 && !(positiveLevels.get(level) && negativeLevels.get(level))) {
             return trueChild;
         }
-        return decisions.computeIfAbsent(new DecisionKey(level, trueChild, falseChild, errorChild),
-                key -> new BinaryDecision(level, trueChild, falseChild, errorChild));
+        return predicateNodes.computeIfAbsent(new PredicateNodeKey(level, trueChild, falseChild, errorChild),
+                key -> new PredicateNode(level, trueChild, falseChild, errorChild));
     }
 
     /**
-     * A decision by its level and the identity of its children. The children come
+     * A predicate node by its level and the identity of its children. The children come
      * from this table, so equal children are the same node. Comparing them by
      * identity keeps a lookup from walking the whole diagram below them.
      */
-    private record DecisionKey(int level, SmtddNode trueChild, SmtddNode falseChild, SmtddNode errorChild) {
+    private record PredicateNodeKey(int level, SmtddNode trueChild, SmtddNode falseChild, SmtddNode errorChild) {
 
         @Override
         public boolean equals(Object other) {
-            return other instanceof DecisionKey(var otherLevel, var otherTrue, var otherFalse, var otherError)
+            return other instanceof PredicateNodeKey(var otherLevel, var otherTrue, var otherFalse, var otherError)
                     && level == otherLevel && trueChild == otherTrue && falseChild == otherFalse
                     && errorChild == otherError;
         }
@@ -129,7 +130,7 @@ class SmtddUniqueTable {
     }
 
     int size() {
-        return terminals.size() + decisions.size();
+        return terminalNodes.size() + predicateNodes.size();
     }
 
 }

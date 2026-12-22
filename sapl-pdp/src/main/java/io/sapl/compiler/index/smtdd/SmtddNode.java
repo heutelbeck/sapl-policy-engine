@@ -30,12 +30,14 @@ import java.util.Map;
  * <p>
  * Three node types:
  * <ul>
- * <li>{@link Terminal}: leaf with matched formula indices</li>
- * <li>{@link EqualityBranch}: multi-way branch that evaluates a shared
- * operand once, looks up the result in a HashMap of constant values.
- * Collapses N binary equality predicates into one evaluation + lookup.</li>
- * <li>{@link BinaryDecision}: standard ternary decision node for
- * predicates that cannot be grouped</li>
+ * <li>{@link TerminalNode}: ends an evaluation path and carries the matched
+ * formulas</li>
+ * <li>{@link GroupedComparisonNode}: decides a constant comparison group. It
+ * evaluates the operand of the group once and selects the child by looking up
+ * the value among the constants. This decides all grouped predicates of the
+ * group with one evaluation and one lookup.</li>
+ * <li>{@link PredicateNode}: decides one ungrouped predicate with a child for
+ * true, false and error</li>
  * </ul>
  */
 public sealed interface SmtddNode {
@@ -84,24 +86,25 @@ public sealed interface SmtddNode {
         nodeIds.put(node, id);
 
         switch (node) {
-        case Terminal(var matched)                                                                                  -> {
-            if (matched.isEmpty()) {
+        case TerminalNode(var matchedFormulas)                                                                                                                   -> {
+            if (matchedFormulas.isEmpty()) {
                 output.append(prefix).append(connector).append(label).append('#').append(id).append(" EMPTY\n");
             } else {
                 output.append(prefix).append(connector).append(label).append('#').append(id).append(" matched=")
-                        .append(matched).append('\n');
+                        .append(matchedFormulas).append('\n');
             }
         }
-        case EqualityBranch(var operand, var branches, var defaultChild, var errorChild, var affected, var ignored) -> {
-            output.append(prefix).append(connector).append(label).append('#').append(id).append(" EQ(hash=")
-                    .append(operand.semanticHash()).append(", ").append(branches.size()).append(" branches)\n");
-            var branchIndex = 0;
-            for (val entry : branches.entrySet()) {
-                val branchLabel  = "=" + entry.getKey() + ":";
-                val branchIsLast = branchIndex == branches.size() - 1 && defaultChild == errorChild;
-                renderNode(entry.getValue(), nextPrefix, branchIsLast && defaultChild == SmtddUniqueTable.EMPTY,
-                        branchLabel, output, nodeIds, binaryOrder);
-                branchIndex++;
+        case GroupedComparisonNode(var operand, var constantChildren, var defaultChild, var errorChild, var ignoredErrorFallback, var ignoredInvalidKeyFallback) -> {
+            output.append(prefix).append(connector).append(label).append('#').append(id).append(" GROUP(hash=")
+                    .append(operand.semanticHash()).append(", ").append(constantChildren.size())
+                    .append(" constants)\n");
+            var childIndex = 0;
+            for (val entry : constantChildren.entrySet()) {
+                val childLabel  = "=" + entry.getKey() + ":";
+                val childIsLast = childIndex == constantChildren.size() - 1 && defaultChild == errorChild;
+                renderNode(entry.getValue(), nextPrefix, childIsLast && defaultChild == SmtddUniqueTable.EMPTY,
+                        childLabel, output, nodeIds, binaryOrder);
+                childIndex++;
             }
             if (defaultChild != SmtddUniqueTable.EMPTY || defaultChild != errorChild) {
                 renderNode(defaultChild, nextPrefix, defaultChild == errorChild, "default:", output, nodeIds,
@@ -111,7 +114,7 @@ public sealed interface SmtddNode {
                 renderNode(errorChild, nextPrefix, true, "error:", output, nodeIds, binaryOrder);
             }
         }
-        case BinaryDecision(int level, var trueChild, var falseChild, var errorChild)                               -> {
+        case PredicateNode(int level, var trueChild, var falseChild, var errorChild)                                                                             -> {
             val predicateLabel = binaryOrder != null ? "p" + binaryOrder.predicateAt(level).semanticHash()
                     : "level" + level;
             output.append(prefix).append(connector).append(label).append('#').append(id).append(' ')
@@ -124,45 +127,50 @@ public sealed interface SmtddNode {
     }
 
     /**
-     * Leaf carrying matched formula indices.
+     * Ends an evaluation path.
      *
-     * @param matched formulas satisfied along this path
+     * @param matchedFormulas the formulas that are true after the results on the
+     * evaluation path to this node
      */
-    record Terminal(BitSet matched) implements SmtddNode {
+    record TerminalNode(BitSet matchedFormulas) implements SmtddNode {
 
         boolean isEmpty() {
-            return matched.isEmpty();
+            return matchedFormulas.isEmpty();
         }
     }
 
     /**
-     * Multi-way equality branch. Evaluates the shared operand once and
-     * looks up the result in a HashMap to select the child node.
+     * Decides a constant comparison group. Evaluates the operand of the group
+     * once and selects the child by looking up the value among the constants.
      *
-     * @param operand the shared PureOperator to evaluate once
-     * @param branches constant value to child node mapping
-     * @param defaultChild child when the evaluated value matches no constant
-     * @param errorChild child when operand evaluation errors
-     * @param affectedFormulas formulas referencing this operand (killed on error)
-     * @param keyFormulas formulas using the operand as an object key
+     * @param operand the operand of the group, evaluated once
+     * @param constantChildren the child for each constant
+     * @param defaultChild child when the value of the operand equals no constant
+     * @param errorChild child when the operand evaluates to an error
+     * @param errorFallbackFormulas the formulas with a grouped predicate of this
+     * group. They fall back to direct evaluation when the operand evaluates to an
+     * error.
+     * @param invalidKeyFallbackFormulas the formulas that use the operand as an
+     * object key. They fall back to direct evaluation when the value of the
+     * operand cannot be a key.
      */
-    record EqualityBranch(
+    record GroupedComparisonNode(
             PureOperator operand,
-            Map<Value, SmtddNode> branches,
+            Map<Value, SmtddNode> constantChildren,
             SmtddNode defaultChild,
             SmtddNode errorChild,
-            BitSet affectedFormulas,
-            BitSet keyFormulas) implements SmtddNode {}
+            BitSet errorFallbackFormulas,
+            BitSet invalidKeyFallbackFormulas) implements SmtddNode {}
 
     /**
-     * Standard ternary decision node for non-groupable predicates.
+     * Decides one ungrouped predicate.
      *
      * @param level predicate index in the binary variable order
      * @param trueChild child when predicate is true
      * @param falseChild child when predicate is false
      * @param errorChild child when predicate errors
      */
-    record BinaryDecision(int level, SmtddNode trueChild, SmtddNode falseChild, SmtddNode errorChild)
+    record PredicateNode(int level, SmtddNode trueChild, SmtddNode falseChild, SmtddNode errorChild)
             implements SmtddNode {}
 
 }

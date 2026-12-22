@@ -18,9 +18,9 @@
 package io.sapl.compiler.index.smtdd;
 
 import io.sapl.api.model.Value;
-import io.sapl.compiler.index.smtdd.SmtddNode.BinaryDecision;
-import io.sapl.compiler.index.smtdd.SmtddNode.EqualityBranch;
-import io.sapl.compiler.index.smtdd.SmtddNode.Terminal;
+import io.sapl.compiler.index.smtdd.SmtddNode.PredicateNode;
+import io.sapl.compiler.index.smtdd.SmtddNode.GroupedComparisonNode;
+import io.sapl.compiler.index.smtdd.SmtddNode.TerminalNode;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -36,31 +36,31 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SmtddNodeAndUniqueTableTests {
 
     @Nested
-    @DisplayName("Terminal")
-    class TerminalTests {
+    @DisplayName("TerminalNode")
+    class TerminalNodeTests {
 
         @Test
-        @DisplayName("empty terminal reports isEmpty true")
+        @DisplayName("empty terminal node reports isEmpty true")
         void whenEmptyThenIsEmpty() {
             assertThat(SmtddUniqueTable.EMPTY.isEmpty()).isTrue();
         }
 
         @Test
-        @DisplayName("terminal with bits set reports isEmpty false")
+        @DisplayName("terminal node with matched formulas reports isEmpty false")
         void whenBitsSetThenNotEmpty() {
             val bits = new BitSet();
             bits.set(3);
-            assertThat(new Terminal(bits).isEmpty()).isFalse();
+            assertThat(new TerminalNode(bits).isEmpty()).isFalse();
         }
 
         @Test
-        @DisplayName("terminals with same bits are equal")
+        @DisplayName("terminal nodes with the same matched formulas are equal")
         void whenSameBitsThenEqual() {
             val bitsA = new BitSet();
             bitsA.set(1);
             val bitsB = new BitSet();
             bitsB.set(1);
-            assertThat(new Terminal(bitsA)).isEqualTo(new Terminal(bitsB));
+            assertThat(new TerminalNode(bitsA)).isEqualTo(new TerminalNode(bitsB));
         }
     }
 
@@ -69,59 +69,59 @@ class SmtddNodeAndUniqueTableTests {
     class UniqueTableTests {
 
         @Test
-        @DisplayName("empty terminal interned to shared instance")
-        void whenEmptyTerminalThenSameInstance() {
+        @DisplayName("empty terminal node interned to shared instance")
+        void whenEmptyTerminalNodeThenSameInstance() {
             val table = new SmtddUniqueTable();
-            assertThat(table.terminal(new BitSet())).isSameAs(SmtddUniqueTable.EMPTY);
+            assertThat(table.terminalNode(new BitSet())).isSameAs(SmtddUniqueTable.EMPTY);
         }
 
         @Test
-        @DisplayName("terminals with same bits interned to same instance")
+        @DisplayName("terminal nodes with the same matched formulas interned to same instance")
         void whenSameBitsThenSameInstance() {
             val table = new SmtddUniqueTable();
             val bitsA = new BitSet();
             bitsA.set(5);
             val bitsB = new BitSet();
             bitsB.set(5);
-            assertThat(table.terminal(bitsA)).isSameAs(table.terminal(bitsB));
+            assertThat(table.terminalNode(bitsA)).isSameAs(table.terminalNode(bitsB));
         }
 
         @Test
-        @DisplayName("decision nodes with same structure interned")
-        void whenSameDecisionThenSameInstance() {
+        @DisplayName("predicate nodes with same structure interned")
+        void whenSamePredicateNodeThenSameInstance() {
             val table   = new SmtddUniqueTable();
-            val matched = table.terminal(bitsetOf(0));
+            val matched = table.terminalNode(bitsetOf(0));
             val empty   = SmtddUniqueTable.EMPTY;
-            val first   = table.binaryDecision(0, matched, empty, empty);
-            val second  = table.binaryDecision(0, matched, empty, empty);
+            val first   = table.predicateNode(0, matched, empty, empty);
+            val second  = table.predicateNode(0, matched, empty, empty);
             assertThat(first).isSameAs(second);
         }
 
         @Test
-        @DisplayName("redundant decision collapses to child")
+        @DisplayName("redundant predicate node collapses to child")
         void whenAllChildrenSameThenCollapsed() {
             val table   = new SmtddUniqueTable();
-            val matched = table.terminal(bitsetOf(0));
-            val result  = table.binaryDecision(0, matched, matched, matched);
+            val matched = table.terminalNode(bitsetOf(0));
+            val result  = table.predicateNode(0, matched, matched, matched);
             assertThat(result).isSameAs(matched);
         }
 
         @Test
-        @DisplayName("non-redundant decision creates BinaryDecision")
-        void whenDifferentChildrenThenDecisionNode() {
+        @DisplayName("different children create a predicate node")
+        void whenDifferentChildrenThenPredicateNode() {
             val table   = new SmtddUniqueTable();
-            val matched = table.terminal(bitsetOf(0));
-            val result  = table.binaryDecision(0, matched, SmtddUniqueTable.EMPTY, SmtddUniqueTable.EMPTY);
-            assertThat(result).isInstanceOf(BinaryDecision.class);
+            val matched = table.terminalNode(bitsetOf(0));
+            val result  = table.predicateNode(0, matched, SmtddUniqueTable.EMPTY, SmtddUniqueTable.EMPTY);
+            assertThat(result).isInstanceOf(PredicateNode.class);
         }
 
         @Test
         @DisplayName("size counts all interned nodes")
         void whenNodesCreatedThenSizeCorrect() {
             val table   = new SmtddUniqueTable();
-            val matched = table.terminal(bitsetOf(0));
-            table.binaryDecision(0, matched, SmtddUniqueTable.EMPTY, SmtddUniqueTable.EMPTY);
-            // 1 EMPTY (pre-loaded) + 1 matched + 1 decision = 3
+            val matched = table.terminalNode(bitsetOf(0));
+            table.predicateNode(0, matched, SmtddUniqueTable.EMPTY, SmtddUniqueTable.EMPTY);
+            // 1 EMPTY (pre-loaded) + 1 terminal node + 1 predicate node = 3
             assertThat(table.size()).isEqualTo(3);
         }
     }
@@ -131,47 +131,47 @@ class SmtddNodeAndUniqueTableTests {
     class TreeRenderingTests {
 
         @Test
-        @DisplayName("empty terminal renders as EMPTY")
+        @DisplayName("empty terminal node renders as EMPTY")
         void whenEmptyThenRendersEmpty() {
             assertThat(SmtddUniqueTable.EMPTY.toTree()).contains("EMPTY");
         }
 
         @Test
-        @DisplayName("binary decision renders with edge labels")
-        void whenBinaryDecisionThenRendersEdges() {
+        @DisplayName("predicate node renders with edge labels")
+        void whenPredicateNodeThenRendersEdges() {
             val table   = new SmtddUniqueTable();
-            val matched = table.terminal(bitsetOf(0));
-            val node    = table.binaryDecision(0, matched, SmtddUniqueTable.EMPTY, SmtddUniqueTable.EMPTY);
+            val matched = table.terminalNode(bitsetOf(0));
+            val node    = table.predicateNode(0, matched, SmtddUniqueTable.EMPTY, SmtddUniqueTable.EMPTY);
             val tree    = node.toTree();
             assertThat(tree).contains("T:").contains("F:").contains("E:");
         }
 
         @Test
-        @DisplayName("equality branch renders constant labels, skips empty default")
-        void whenEqualityBranchEmptyDefaultThenNoDefaultLabel() {
-            val table    = new SmtddUniqueTable();
-            val matchedA = table.terminal(bitsetOf(0));
-            val matchedB = table.terminal(bitsetOf(1));
-            val branches = new HashMap<Value, SmtddNode>();
-            branches.put(Value.of("alpha"), matchedA);
-            branches.put(Value.of("beta"), matchedB);
-            val node = new EqualityBranch(stubOperand(42L), branches, SmtddUniqueTable.EMPTY, SmtddUniqueTable.EMPTY,
-                    bitsetOf(0, 1), new BitSet());
+        @DisplayName("grouped comparison node renders constant labels, skips empty default child")
+        void whenGroupedComparisonNodeEmptyDefaultChildThenNoDefaultLabel() {
+            val table            = new SmtddUniqueTable();
+            val matchedA         = table.terminalNode(bitsetOf(0));
+            val matchedB         = table.terminalNode(bitsetOf(1));
+            val constantChildren = new HashMap<Value, SmtddNode>();
+            constantChildren.put(Value.of("alpha"), matchedA);
+            constantChildren.put(Value.of("beta"), matchedB);
+            val node = new GroupedComparisonNode(stubOperand(42L), constantChildren, SmtddUniqueTable.EMPTY,
+                    SmtddUniqueTable.EMPTY, bitsetOf(0, 1), new BitSet());
             val tree = node.toTree();
-            assertThat(tree).contains("EQ(").contains("alpha").contains("beta").doesNotContain("default:");
+            assertThat(tree).contains("GROUP(").contains("alpha").contains("beta").doesNotContain("default:");
         }
 
         @Test
-        @DisplayName("equality branch with non-empty default renders default label")
-        void whenNonEmptyDefaultThenRendersDefaultLabel() {
-            val table      = new SmtddUniqueTable();
-            val matchedA   = table.terminal(bitsetOf(0));
-            val matchedDef = table.terminal(bitsetOf(2));
-            val branches   = new HashMap<Value, SmtddNode>();
-            branches.put(Value.of("x"), matchedA);
-            branches.put(Value.of("y"), SmtddUniqueTable.EMPTY);
-            val node = new EqualityBranch(stubOperand(42L), branches, matchedDef, matchedDef, bitsetOf(0),
-                    new BitSet());
+        @DisplayName("grouped comparison node with non-empty default child renders default label")
+        void whenNonEmptyDefaultChildThenRendersDefaultLabel() {
+            val table            = new SmtddUniqueTable();
+            val matchedA         = table.terminalNode(bitsetOf(0));
+            val matchedDef       = table.terminalNode(bitsetOf(2));
+            val constantChildren = new HashMap<Value, SmtddNode>();
+            constantChildren.put(Value.of("x"), matchedA);
+            constantChildren.put(Value.of("y"), SmtddUniqueTable.EMPTY);
+            val node = new GroupedComparisonNode(stubOperand(42L), constantChildren, matchedDef, matchedDef,
+                    bitsetOf(0), new BitSet());
             assertThat(node.toTree()).contains("default:");
         }
 
@@ -179,17 +179,17 @@ class SmtddNodeAndUniqueTableTests {
         @DisplayName("shared nodes render as back-references")
         void whenSharedNodesThenBackReferences() {
             val table  = new SmtddUniqueTable();
-            val shared = table.terminal(bitsetOf(0));
-            val node   = table.binaryDecision(0, shared, shared, SmtddUniqueTable.EMPTY);
+            val shared = table.terminalNode(bitsetOf(0));
+            val node   = table.predicateNode(0, shared, shared, SmtddUniqueTable.EMPTY);
             val tree   = node.toTree();
             assertThat(tree).contains("-> #");
         }
 
         @Test
-        @DisplayName("matched terminal renders formula indices")
-        void whenMatchedTerminalThenRendersIndices() {
+        @DisplayName("terminal node renders its matched formulas")
+        void whenTerminalNodeThenRendersMatchedFormulas() {
             val table = new SmtddUniqueTable();
-            val node  = table.terminal(bitsetOf(3, 7));
+            val node  = table.terminalNode(bitsetOf(3, 7));
             assertThat(node.toTree()).contains("matched=").contains("3").contains("7");
         }
     }

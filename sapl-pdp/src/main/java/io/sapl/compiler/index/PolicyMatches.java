@@ -46,7 +46,7 @@ public record PolicyMatches(List<CompiledDocument> trueMatches, List<ErrorMatch>
      * error so the combining algorithm can report it without re-evaluating the
      * applicability predicate.
      *
-     * @param document the document whose applicability errored
+     * @param document the document whose applicability is an error
      * @param error the applicability error
      */
     public record ErrorMatch(CompiledDocument document, ErrorValue error) {}

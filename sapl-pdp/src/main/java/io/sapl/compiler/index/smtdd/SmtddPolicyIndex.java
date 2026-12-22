@@ -18,10 +18,10 @@
 package io.sapl.compiler.index.smtdd;
 
 import io.sapl.api.model.*;
-import io.sapl.api.model.BooleanExpression.*;
+import io.sapl.api.model.BooleanFormula.*;
 import io.sapl.compiler.document.CompiledDocument;
 import io.sapl.compiler.expressions.SaplCompilerException;
-import io.sapl.compiler.index.IndexReclassification;
+import io.sapl.compiler.index.DirectEvaluation;
 import io.sapl.compiler.index.PolicyIndex;
 import io.sapl.compiler.index.PolicyMatches;
 import lombok.AccessLevel;
@@ -38,12 +38,13 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * Policy index based on a Semantic Multi-Terminal BDD (SMTDD).
+ * Policy index based on a semantic multi-terminal decision diagram (SMTDD).
  * <p>
- * Equality predicates sharing a common operand are collapsed into
- * multi-way HashMap branch nodes. Remaining predicates use standard
- * binary decision nodes. This avoids the exponential blowup of pure
- * MTBDD merge for workloads with many disjoint equality predicates.
+ * The constant comparisons of one operand form a constant comparison group,
+ * which one grouped comparison node decides with one evaluation of the operand
+ * and one lookup. Every ungrouped predicate is decided by a predicate node.
+ * This avoids the exponential growth of merging the formula diagrams of many
+ * formulas that compare one operand with different constants.
  */
 @Slf4j
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
@@ -75,17 +76,17 @@ public class SmtddPolicyIndex implements PolicyIndex {
         val alwaysErrorMatches = new ArrayList<PolicyMatches.ErrorMatch>();
 
         // Formula lookup tables
-        val formulas          = new ArrayList<BooleanExpression>();
+        val formulas          = new ArrayList<BooleanFormula>();
         val formulaDocuments  = new ArrayList<List<CompiledDocument>>();
         val formulaPredicates = new ArrayList<List<IndexPredicate>>();
 
         // Predicates that occur under a disjunction or negation in some formula and
-        // therefore cannot be grouped (grouping treats a predicate as a conjunctive
+        // therefore stay ungrouped (grouping treats a predicate as a conjunctive
         // constraint, which only holds for predicates in pure conjunctive position).
         val nonGroupablePredicates = new HashSet<IndexPredicate>();
 
         // Deduplicate formulas and collect predicates
-        val alreadySeenFormulas = new HashMap<BooleanExpression, Integer>();
+        val alreadySeenFormulas = new HashMap<BooleanFormula, Integer>();
         for (val document : documents) {
             val applicability = document.isApplicable();
             switch (applicability) {
@@ -93,7 +94,7 @@ public class SmtddPolicyIndex implements PolicyIndex {
             case BooleanValue ignored       -> { /* constant false, drop */ }
             case ErrorValue error           -> alwaysErrorMatches.add(new PolicyMatches.ErrorMatch(document, error));
             case PureOperator pureOp        -> {
-                val formula            = pureOp.booleanExpression();
+                val formula            = pureOp.booleanFormula();
                 val alreadySeenAtIndex = alreadySeenFormulas.get(formula);
                 if (alreadySeenAtIndex != null) {
                     // If we have seen this formula before, we add the document to the existing list
@@ -125,19 +126,19 @@ public class SmtddPolicyIndex implements PolicyIndex {
         log.debug("SMTDD index analysis:\n{}", analysis.toAnalysisReport());
 
         val root        = SmtddBuilder.build(analysis, formulas, maxIndexNodes, maxIndexDepth);
-        val binaryOrder = new BinaryVariableOrder(analysis.remainingPredicates(),
-                analysis.formulasPerRemainingPredicate());
+        val binaryOrder = new BinaryVariableOrder(analysis.ungroupedPredicates(),
+                analysis.formulasPerUngroupedPredicate());
 
         return new SmtddPolicyIndex(root, binaryOrder, formulaDocuments, alwaysApplicable, alwaysErrorMatches);
     }
 
-    private static List<IndexPredicate> collectPredicates(BooleanExpression expression) {
+    private static List<IndexPredicate> collectPredicates(BooleanFormula formula) {
         val result = new ArrayList<IndexPredicate>();
-        collectPredicatesRecursive(expression, result);
+        collectPredicatesRecursive(formula, result);
         return result;
     }
 
-    private static void collectPredicatesRecursive(BooleanExpression node, List<IndexPredicate> result) {
+    private static void collectPredicatesRecursive(BooleanFormula node, List<IndexPredicate> result) {
         switch (node) {
         case Constant ignored                                     -> {}
         case Atom(var predicate) when !result.contains(predicate) -> result.add(predicate);
@@ -150,7 +151,7 @@ public class SmtddPolicyIndex implements PolicyIndex {
         }
     }
 
-    private static void collectNonGroupablePredicates(BooleanExpression node, boolean conjunctive,
+    private static void collectNonGroupablePredicates(BooleanFormula node, boolean conjunctive,
             Set<IndexPredicate> nonGroupable) {
         switch (node) {
         case Constant ignored                      -> { /* no predicate */ }
@@ -164,13 +165,13 @@ public class SmtddPolicyIndex implements PolicyIndex {
         }
     }
 
-    private List<CompiledDocument> suspectDocuments(BitSet errored) {
-        val suspects = new ArrayList<CompiledDocument>();
-        for (var formulaIndex = errored.nextSetBit(0); formulaIndex >= 0; formulaIndex = errored
+    private List<CompiledDocument> fallbackDocuments(BitSet fallbackFormulas) {
+        val fallbackDocuments = new ArrayList<CompiledDocument>();
+        for (var formulaIndex = fallbackFormulas.nextSetBit(0); formulaIndex >= 0; formulaIndex = fallbackFormulas
                 .nextSetBit(formulaIndex + 1)) {
-            suspects.addAll(formulaDocuments.get(formulaIndex));
+            fallbackDocuments.addAll(formulaDocuments.get(formulaIndex));
         }
-        return suspects;
+        return fallbackDocuments;
     }
 
     @Override
@@ -179,17 +180,18 @@ public class SmtddPolicyIndex implements PolicyIndex {
         val errorMatches = new ArrayList<>(alwaysErrorMatches);
 
         if (binaryOrder != null) {
-            val result  = SmtddEvaluator.evaluate(root, binaryOrder, ctx);
-            val errored = result.errored();
+            val result           = SmtddEvaluator.evaluate(root, binaryOrder, ctx);
+            val matchedFormulas  = result.matchedFormulas();
+            val fallbackFormulas = result.fallbackFormulas();
 
-            for (var formulaIndex = result.matched().nextSetBit(0); formulaIndex >= 0; formulaIndex = result.matched()
+            for (var formulaIndex = matchedFormulas.nextSetBit(0); formulaIndex >= 0; formulaIndex = matchedFormulas
                     .nextSetBit(formulaIndex + 1)) {
-                if (!errored.get(formulaIndex)) {
+                if (!fallbackFormulas.get(formulaIndex)) {
                     trueMatches.addAll(formulaDocuments.get(formulaIndex));
                 }
             }
 
-            IndexReclassification.reclassifySuspectsKleene(suspectDocuments(errored), ctx, trueMatches, errorMatches);
+            DirectEvaluation.evaluateDirectly(fallbackDocuments(fallbackFormulas), ctx, trueMatches, errorMatches);
         }
 
         return new PolicyMatches(trueMatches, errorMatches);
@@ -212,24 +214,25 @@ public class SmtddPolicyIndex implements PolicyIndex {
             return;
         }
 
-        val result  = SmtddEvaluator.evaluate(root, binaryOrder, ctx);
-        val errored = result.errored();
+        val result           = SmtddEvaluator.evaluate(root, binaryOrder, ctx);
+        val matchedFormulas  = result.matchedFormulas();
+        val fallbackFormulas = result.fallbackFormulas();
 
-        for (var formulaIndex = result.matched().nextSetBit(0); formulaIndex >= 0; formulaIndex = result.matched()
+        for (var formulaIndex = matchedFormulas.nextSetBit(0); formulaIndex >= 0; formulaIndex = matchedFormulas
                 .nextSetBit(formulaIndex + 1)) {
-            if (!errored.get(formulaIndex)
+            if (!fallbackFormulas.get(formulaIndex)
                     && !shouldContinue.test(new PolicyMatches(formulaDocuments.get(formulaIndex), List.of()))) {
                 return;
             }
         }
 
-        val suspects = suspectDocuments(errored);
-        if (suspects.isEmpty()) {
+        val fallbackDocuments = fallbackDocuments(fallbackFormulas);
+        if (fallbackDocuments.isEmpty()) {
             return;
         }
         val trueMatches  = new ArrayList<CompiledDocument>();
         val errorMatches = new ArrayList<PolicyMatches.ErrorMatch>();
-        IndexReclassification.reclassifySuspectsKleene(suspects, ctx, trueMatches, errorMatches);
+        DirectEvaluation.evaluateDirectly(fallbackDocuments, ctx, trueMatches, errorMatches);
         for (val errorMatch : errorMatches) {
             if (!shouldContinue.test(new PolicyMatches(List.of(), List.of(errorMatch)))) {
                 return;

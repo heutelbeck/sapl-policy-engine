@@ -17,11 +17,11 @@
  */
 package io.sapl.compiler.index.dnf;
 
-import io.sapl.api.model.BooleanExpression;
-import io.sapl.api.model.BooleanExpression.And;
-import io.sapl.api.model.BooleanExpression.Constant;
-import io.sapl.api.model.BooleanExpression.Not;
-import io.sapl.api.model.BooleanExpression.Or;
+import io.sapl.api.model.BooleanFormula;
+import io.sapl.api.model.BooleanFormula.And;
+import io.sapl.api.model.BooleanFormula.Constant;
+import io.sapl.api.model.BooleanFormula.Not;
+import io.sapl.api.model.BooleanFormula.Or;
 import io.sapl.compiler.index.IndexSizeLimitExceededException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -48,11 +48,11 @@ class DnfNormalizerTests {
 
         @ParameterizedTest(name = "{0}")
         @MethodSource
-        void whenExpressionThenExpectedDnf(String description, BooleanExpression input, DisjunctiveFormula expected) {
+        void whenFormulaThenExpectedDnf(String description, BooleanFormula input, DisjunctiveFormula expected) {
             assertThat(normalize(input)).isEqualTo(expected);
         }
 
-        static Stream<Arguments> whenExpressionThenExpectedDnf() {
+        static Stream<Arguments> whenFormulaThenExpectedDnf() {
             return Stream.of(
                     // Constants
                     arguments("true -> TRUE", new Constant(true), DisjunctiveFormula.TRUE),
@@ -140,7 +140,7 @@ class DnfNormalizerTests {
 
         @ParameterizedTest(name = "{0}")
         @MethodSource
-        void whenRedundantThenReduced(String description, BooleanExpression input, int expectedClauseCount) {
+        void whenRedundantThenReduced(String description, BooleanFormula input, int expectedClauseCount) {
             assertThat(normalize(input).clauses()).hasSize(expectedClauseCount);
         }
 
@@ -162,7 +162,7 @@ class DnfNormalizerTests {
         @Test
         @DisplayName("a conjunction of N disjunctions aborts via IndexSizeLimitExceededException instead of materializing 2^N clauses")
         void whenAndOfOrsExceedsClauseLimitThenThrows() {
-            final BooleanExpression andOfOrs = andOfOrs(20);
+            final BooleanFormula andOfOrs = andOfOrs(20);
 
             assertThatExceptionOfType(IndexSizeLimitExceededException.class)
                     .isThrownBy(() -> normalize(andOfOrs, 10_000));
@@ -171,7 +171,7 @@ class DnfNormalizerTests {
         @Test
         @DisplayName("a conjunction whose DNF stays within the limit normalizes normally")
         void whenAndOfOrsWithinLimitThenNormalizes() {
-            final BooleanExpression andOfOrs = andOfOrs(3);
+            final BooleanFormula andOfOrs = andOfOrs(3);
 
             assertThat(normalize(andOfOrs, 10_000).clauses()).hasSize(8);
         }

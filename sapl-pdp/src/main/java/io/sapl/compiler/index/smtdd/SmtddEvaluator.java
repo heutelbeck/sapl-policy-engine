@@ -23,21 +23,22 @@ import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
-import io.sapl.compiler.index.smtdd.SmtddNode.BinaryDecision;
-import io.sapl.compiler.index.smtdd.SmtddNode.EqualityBranch;
-import io.sapl.compiler.index.smtdd.SmtddNode.Terminal;
+import io.sapl.compiler.index.smtdd.SmtddNode.PredicateNode;
+import io.sapl.compiler.index.smtdd.SmtddNode.GroupedComparisonNode;
+import io.sapl.compiler.index.smtdd.SmtddNode.TerminalNode;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
 import java.util.BitSet;
 
 /**
- * Evaluates an SMTDD against a request context.
+ * Evaluates an SMTDD against an evaluation context.
  * <p>
- * Traversal is top-down: first through EqualityBranch nodes (one
- * HashMap lookup per branch), then through BinaryDecision nodes
- * (one predicate evaluation per node). Errors are accumulated
- * from the precomputed affected-formulas sets.
+ * It follows one evaluation path from the root to a terminal node: through
+ * grouped comparison nodes (one evaluation of the operand and one lookup
+ * each) and through predicate nodes (one evaluation of the predicate each).
+ * Where a node evaluates to an error, its error fallback formulas are
+ * collected as fallback formulas.
  */
 @UtilityClass
 class SmtddEvaluator {
@@ -45,11 +46,16 @@ class SmtddEvaluator {
     /**
      * Result of evaluating an SMTDD.
      *
-     * @param matched formula indices that are satisfied
-     * @param errored formula indices that encountered errors
+     * @param matchedFormulas the formulas the diagram decided as true
+     * @param fallbackFormulas the formulas the diagram could not decide on this
+     * evaluation path. They need direct evaluation.
      * @param firstError the first ErrorValue encountered, or null
      */
-    record EvaluationResult(BitSet matched, BitSet errored, ErrorValue firstError) {}
+    record EvaluationResult(BitSet matchedFormulas, BitSet fallbackFormulas, ErrorValue firstError) {}
+
+    private static ErrorValue firstEncountered(ErrorValue previous, ErrorValue current) {
+        return previous != null ? previous : current;
+    }
 
     /**
      * Evaluates the SMTDD against the given context.
@@ -57,63 +63,59 @@ class SmtddEvaluator {
      * @param root the SMTDD root node
      * @param binaryOrder the variable order for binary decision predicates
      * @param ctx the evaluation context
-     * @return matched and errored formula indices
+     * @return the matched formulas and the fallback formulas
      */
-    private static ErrorValue firstEncountered(ErrorValue previous, ErrorValue current) {
-        return previous != null ? previous : current;
-    }
-
     static EvaluationResult evaluate(SmtddNode root, BinaryVariableOrder binaryOrder, EvaluationContext ctx) {
-        val        accumulatedErrors = new BitSet();
-        ErrorValue firstError        = null;
-        var        node              = root;
+        val        fallbackFormulas = new BitSet();
+        ErrorValue firstError       = null;
+        var        node             = root;
 
-        // Traverse equality branches and binary decisions
-        while (!(node instanceof Terminal(BitSet matchedByTerminal))) {
+        while (!(node instanceof TerminalNode(BitSet matchedByTerminal))) {
             switch (node) {
-            case EqualityBranch(var operand, var branches, var defaultChild, var errorChild, var affected, var keyFormulas) -> {
+            case GroupedComparisonNode(var operand, var constantChildren, var defaultChild, var errorChild, var errorFallbackFormulas, var invalidKeyFallbackFormulas) -> {
                 val result = operand.evaluate(ctx);
                 if (result instanceof ErrorValue error) {
                     firstError = firstEncountered(firstError, error);
-                    accumulatedErrors.or(affected);
+                    fallbackFormulas.or(errorFallbackFormulas);
                     node = errorChild;
                 } else {
-                    markInvalidKeyFormulas(result, keyFormulas, accumulatedErrors);
-                    val branch = branches.get(result);
-                    node = branch != null ? branch : defaultChild;
+                    collectInvalidKeyFallback(result, invalidKeyFallbackFormulas, fallbackFormulas);
+                    val constantChild = constantChildren.get(result);
+                    node = constantChild != null ? constantChild : defaultChild;
                 }
             }
-            case BinaryDecision(int level, var trueChild, var falseChild, var errorChild)                                   -> {
+            case PredicateNode(int level, var trueChild, var falseChild, var errorChild)                                                                               -> {
                 val result = binaryOrder.predicateAt(level).operator().evaluate(ctx);
                 switch (result) {
                 case ErrorValue error           -> {
                     firstError = firstEncountered(firstError, error);
-                    accumulatedErrors.or(binaryOrder.erroredFormulas(level));
+                    fallbackFormulas.or(binaryOrder.errorFallbackFormulas(level));
                     node = errorChild;
                 }
                 case BooleanValue(var b) when b -> node = trueChild;
                 case BooleanValue ignored       -> node = falseChild;
                 default                         -> {
-                    // Non-Boolean (type error now that the body type-check is gone):
-                    // route to the error branch and reconcile through Kleene naive.
-                    accumulatedErrors.or(binaryOrder.erroredFormulas(level));
+                    // A result that is no Boolean is a type error. It leads to the error
+                    // child and the formulas of the predicate fall back to direct evaluation.
+                    fallbackFormulas.or(binaryOrder.errorFallbackFormulas(level));
                     node = errorChild;
                 }
                 }
             }
-            case Terminal ignored                                                                                           ->
+            case TerminalNode ignored                                                                                                                                  ->
                 { /* handled by while condition */ }
             }
         }
 
-        val matched = (BitSet) matchedByTerminal.clone();
-        matched.andNot(accumulatedErrors);
-        return new EvaluationResult(matched, accumulatedErrors, firstError);
+        val matchedFormulas = (BitSet) matchedByTerminal.clone();
+        matchedFormulas.andNot(fallbackFormulas);
+        return new EvaluationResult(matchedFormulas, fallbackFormulas, firstError);
     }
 
-    private static void markInvalidKeyFormulas(Value value, BitSet keyFormulas, BitSet accumulatedErrors) {
+    private static void collectInvalidKeyFallback(Value value, BitSet invalidKeyFallbackFormulas,
+            BitSet fallbackFormulas) {
         if (!(value instanceof TextValue || value instanceof UndefinedValue)) {
-            accumulatedErrors.or(keyFormulas);
+            fallbackFormulas.or(invalidKeyFallbackFormulas);
         }
     }
 

@@ -457,7 +457,7 @@ class CanonicalPolicyIndexTests {
 
         @ValueSource(longs = { 1L, 2L, 3L })
         @ParameterizedTest(name = "unknown operand {0}")
-        @DisplayName("each true literal retains its own match when a shared disjunction needs reclassification")
+        @DisplayName("each true literal retains its own match when a shared disjunction needs direct evaluation")
         void whenADisjunctionSharesThreeLiteralsThenAllTrueOperandsRemainMatched(long unknown) {
             val formulas     = new LinkedHashMap<DisjunctiveFormula, List<CompiledDocument>>();
             val alternatives = new ArrayList<ConjunctiveClause>();
@@ -528,7 +528,7 @@ class CanonicalPolicyIndexTests {
         }
 
         @Test
-        @DisplayName("document with errored predicate is not returned as match")
+        @DisplayName("a document whose predicate is an error is not returned as a true match")
         void whenPredicateErrorsThenDocumentNotInMatches() {
             val p1    = configurablePredicate(1L);
             val doc1  = IndexTestFixtures.stubDocumentWithApplicability("erroring", p1.operator());
