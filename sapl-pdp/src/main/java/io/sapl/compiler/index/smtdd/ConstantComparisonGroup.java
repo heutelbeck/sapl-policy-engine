@@ -131,8 +131,9 @@ public class ConstantComparisonGroup {
         // notRequiring is not read after this point, so it is used directly.
         val defaultChildCandidates = notRequiring;
 
-        // doesNotSplit treats a formula as unconstrained only when it neither
-        // requires nor excludes a constant of this operand.
+        // A formula is unconstrained only when it neither requires nor excludes a
+        // constant of this operand. These formulas are the candidates of the error
+        // child, and doesNotSplit compares them with all candidates.
         val unconstrainedFormulas = (BitSet) candidateFormulas.clone();
         unconstrainedFormulas.andNot(requiring);
         unconstrainedFormulas.andNot(excluding);
@@ -210,7 +211,8 @@ public class ConstantComparisonGroup {
      * child
      * @param defaultChildCandidates the candidate formulas of the default child
      * @param unconstrainedFormulas the candidate formulas without a grouped
-     * predicate of this group
+     * predicate of this group, which are the candidate formulas of the error
+     * child
      * @param errorFallbackFormulas the candidate formulas with a grouped predicate
      * of this group
      * @param invalidKeyFallbackFormulas the candidate formulas that use the operand

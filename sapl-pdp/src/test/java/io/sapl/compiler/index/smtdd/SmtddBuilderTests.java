@@ -105,6 +105,38 @@ class SmtddBuilderTests {
             val outerGroupNode = (GroupedComparisonNode) root;
             assertThat(outerGroupNode.constantChildren().values()).anyMatch(GroupedComparisonNode.class::isInstance);
         }
+
+        @Test
+        @DisplayName("the error child decides only the formulas that do not compare the operand")
+        void whenAFormulaExcludesAConstantThenTheErrorChildDecidesOnlyTheUntouchedFormulas() {
+            val operand   = stubOperand(100L);
+            val excluding = configurablePredicate(1L);
+            val untouched = configurablePredicate(2L);
+            val formulas  = List.<BooleanFormula>of(
+                    new And(new Atom(nePredicate(operand, Value.of("a"))), new Atom(excluding)),
+                    new Atom(eqPredicate(operand, Value.of("b"))), new Atom(untouched));
+            val order     = orderOf(formulas);
+
+            val root = SmtddBuilder.build(order, formulas, 0, DEPTH_LIMIT);
+
+            assertThat(root).isInstanceOfSatisfying(GroupedComparisonNode.class,
+                    node -> assertThat(predicateNodesBelow(node.errorChild())).extracting(PredicateNode::level)
+                            .containsExactly(order.levelOf(untouched)));
+        }
+
+        @Test
+        @DisplayName("without an excluded constant the error child is the default child")
+        void whenNoFormulaExcludesAConstantThenTheErrorChildIsTheDefaultChild() {
+            val operand  = stubOperand(100L);
+            val formulas = List.<BooleanFormula>of(
+                    new And(new Atom(eqPredicate(operand, Value.of("a"))), new Atom(configurablePredicate(1L))),
+                    new Atom(eqPredicate(operand, Value.of("b"))), new Atom(configurablePredicate(2L)));
+
+            val root = buildSmtdd(formulas);
+
+            assertThat(root).isInstanceOfSatisfying(GroupedComparisonNode.class,
+                    node -> assertThat(node.errorChild()).isSameAs(node.defaultChild()));
+        }
     }
 
     @Nested

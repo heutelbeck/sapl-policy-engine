@@ -145,7 +145,8 @@ public sealed interface SmtddNode {
      * @param operand the operand of the group, evaluated once
      * @param constantChildren the child for each constant
      * @param defaultChild child when the value of the operand equals no constant
-     * @param errorChild child when the operand evaluates to an error
+     * @param errorChild child when the operand evaluates to an error. It decides
+     * the formulas without a grouped predicate of this group.
      * @param errorFallbackFormulas the formulas with a grouped predicate of this
      * group. They fall back to direct evaluation when the operand evaluates to an
      * error.

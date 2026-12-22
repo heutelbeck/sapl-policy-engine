@@ -134,10 +134,22 @@ public class SmtddBuilder {
         val defaultChild = buildGroupedComparisonNodes(order, level + 1, nodesOnPath + 1,
                 candidatesPerChild.defaultChildCandidates(), diagrams, maxIndexNodes, maxIndexDepth);
 
+        // An error of the operand takes every formula that compares it out of the
+        // diagram. The error child decides the formulas that do not compare it. A
+        // formula that only excludes constants is a candidate of the default child
+        // and none of the error child, so the two differ where such a formula exists.
+        SmtddNode errorChild;
+        if (candidatesPerChild.unconstrainedFormulas().equals(candidatesPerChild.defaultChildCandidates())) {
+            errorChild = defaultChild;
+        } else {
+            errorChild = buildGroupedComparisonNodes(order, level + 1, nodesOnPath + 1,
+                    candidatesPerChild.unconstrainedFormulas(), diagrams, maxIndexNodes, maxIndexDepth);
+        }
+
         val table = diagrams.table();
         table.countGroupedComparisonNode();
         checkNodeCount(table, maxIndexNodes);
-        return new GroupedComparisonNode(level, group.getOperand(), constantChildren, defaultChild, defaultChild,
+        return new GroupedComparisonNode(level, group.getOperand(), constantChildren, defaultChild, errorChild,
                 candidatesPerChild.errorFallbackFormulas(), candidatesPerChild.invalidKeyFallbackFormulas());
     }
 
