@@ -57,21 +57,21 @@ public sealed interface SmtddNode {
 
     /**
      * Renders this SMTDD as an indented ASCII tree with predicate labels
-     * from the given binary variable order.
+     * from the given evaluation order.
      *
-     * @param binaryOrder variable order for binary decision labels (null uses level
-     * numbers)
+     * @param order the evaluation order for the labels of the predicate nodes
+     * (null uses level numbers)
      * @return multi-line tree representation
      */
-    default String toTree(BinaryVariableOrder binaryOrder) {
+    default String toTree(EvaluationOrder order) {
         val output  = new StringBuilder();
         val nodeIds = new IdentityHashMap<SmtddNode, Integer>();
-        renderNode(this, "", true, "", output, nodeIds, binaryOrder);
+        renderNode(this, "", true, "", output, nodeIds, order);
         return output.toString();
     }
 
     private static void renderNode(SmtddNode node, String prefix, boolean isLast, String edgeLabel,
-            StringBuilder output, Map<SmtddNode, Integer> nodeIds, BinaryVariableOrder binaryOrder) {
+            StringBuilder output, Map<SmtddNode, Integer> nodeIds, EvaluationOrder order) {
         val connector  = isLast ? "`-- " : "|-- ";
         val nextPrefix = prefix + (isLast ? "    " : "|   ");
         val label      = edgeLabel.isEmpty() ? "" : edgeLabel + " ";
@@ -86,7 +86,7 @@ public sealed interface SmtddNode {
         nodeIds.put(node, id);
 
         switch (node) {
-        case TerminalNode(var matchedFormulas)                                                                                                                   -> {
+        case TerminalNode(var matchedFormulas)                                                                                                                                     -> {
             if (matchedFormulas.isEmpty()) {
                 output.append(prefix).append(connector).append(label).append('#').append(id).append(" EMPTY\n");
             } else {
@@ -94,7 +94,7 @@ public sealed interface SmtddNode {
                         .append(matchedFormulas).append('\n');
             }
         }
-        case GroupedComparisonNode(var operand, var constantChildren, var defaultChild, var errorChild, var ignoredErrorFallback, var ignoredInvalidKeyFallback) -> {
+        case GroupedComparisonNode(int ignoredLevel, var operand, var constantChildren, var defaultChild, var errorChild, var ignoredErrorFallback, var ignoredInvalidKeyFallback) -> {
             output.append(prefix).append(connector).append(label).append('#').append(id).append(" GROUP(hash=")
                     .append(operand.semanticHash()).append(", ").append(constantChildren.size())
                     .append(" constants)\n");
@@ -103,25 +103,23 @@ public sealed interface SmtddNode {
                 val childLabel  = "=" + entry.getKey() + ":";
                 val childIsLast = childIndex == constantChildren.size() - 1 && defaultChild == errorChild;
                 renderNode(entry.getValue(), nextPrefix, childIsLast && defaultChild == SmtddUniqueTable.EMPTY,
-                        childLabel, output, nodeIds, binaryOrder);
+                        childLabel, output, nodeIds, order);
                 childIndex++;
             }
             if (defaultChild != SmtddUniqueTable.EMPTY || defaultChild != errorChild) {
-                renderNode(defaultChild, nextPrefix, defaultChild == errorChild, "default:", output, nodeIds,
-                        binaryOrder);
+                renderNode(defaultChild, nextPrefix, defaultChild == errorChild, "default:", output, nodeIds, order);
             }
             if (defaultChild != errorChild) {
-                renderNode(errorChild, nextPrefix, true, "error:", output, nodeIds, binaryOrder);
+                renderNode(errorChild, nextPrefix, true, "error:", output, nodeIds, order);
             }
         }
-        case PredicateNode(int level, var trueChild, var falseChild, var errorChild)                                                                             -> {
-            val predicateLabel = binaryOrder != null ? "p" + binaryOrder.predicateAt(level).semanticHash()
-                    : "level" + level;
+        case PredicateNode(int level, var trueChild, var falseChild, var errorChild)                                                                                               -> {
+            val predicateLabel = order != null ? "p" + order.predicateAt(level).semanticHash() : "level" + level;
             output.append(prefix).append(connector).append(label).append('#').append(id).append(' ')
                     .append(predicateLabel).append("?\n");
-            renderNode(trueChild, nextPrefix, false, "T:", output, nodeIds, binaryOrder);
-            renderNode(falseChild, nextPrefix, false, "F:", output, nodeIds, binaryOrder);
-            renderNode(errorChild, nextPrefix, true, "E:", output, nodeIds, binaryOrder);
+            renderNode(trueChild, nextPrefix, false, "T:", output, nodeIds, order);
+            renderNode(falseChild, nextPrefix, false, "F:", output, nodeIds, order);
+            renderNode(errorChild, nextPrefix, true, "E:", output, nodeIds, order);
         }
         }
     }
@@ -143,6 +141,7 @@ public sealed interface SmtddNode {
      * Decides a constant comparison group. Evaluates the operand of the group
      * once and selects the child by looking up the value among the constants.
      *
+     * @param level the level of the operand in the evaluation order
      * @param operand the operand of the group, evaluated once
      * @param constantChildren the child for each constant
      * @param defaultChild child when the value of the operand equals no constant
@@ -155,6 +154,7 @@ public sealed interface SmtddNode {
      * operand cannot be a key.
      */
     record GroupedComparisonNode(
+            int level,
             PureOperator operand,
             Map<Value, SmtddNode> constantChildren,
             SmtddNode defaultChild,
@@ -165,7 +165,7 @@ public sealed interface SmtddNode {
     /**
      * Decides one ungrouped predicate.
      *
-     * @param level predicate index in the binary variable order
+     * @param level the level of the predicate in the evaluation order
      * @param trueChild child when predicate is true
      * @param falseChild child when predicate is false
      * @param errorChild child when predicate errors

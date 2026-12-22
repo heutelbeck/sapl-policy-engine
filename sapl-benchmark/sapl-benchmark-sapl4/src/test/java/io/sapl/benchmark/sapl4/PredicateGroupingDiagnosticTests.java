@@ -36,7 +36,8 @@ import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.compiler.document.CompiledDocument;
 import io.sapl.compiler.document.DocumentCompiler;
 import io.sapl.compiler.expressions.CompilationContext;
-import io.sapl.compiler.index.smtdd.SemanticVariableOrder;
+import io.sapl.compiler.index.smtdd.EvaluationOrder;
+import io.sapl.compiler.index.smtdd.PredicateGrouping;
 import io.sapl.compiler.index.smtdd.SmtddBuilder;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
@@ -46,8 +47,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
-@DisplayName("Semantic analysis diagnostic for hospital scenarios")
-class SemanticAnalysisDiagnosticTests {
+@DisplayName("Predicate grouping diagnostic for hospital scenarios")
+class PredicateGroupingDiagnosticTests {
 
     private static final int[] HOSPITAL_SCALES = { 1, 5, 50, 300 };
 
@@ -57,8 +58,8 @@ class SemanticAnalysisDiagnosticTests {
 
     @MethodSource("hospitalScales")
     @ParameterizedTest(name = "hospital-{0}")
-    @DisplayName("analyze predicate grouping in hospital scenario")
-    void whenHospitalThenAnalyzeGrouping(int departments) {
+    @DisplayName("the SMTDD builds from the predicate grouping of the hospital scenario")
+    void whenHospitalThenTheSmtddBuildsFromThePredicateGrouping(int departments) {
         val scenario = ScenarioFactory.create("hospital-" + departments, 42L);
         val flags    = ObjectValue.builder().put("indexing", Value.of("NAIVE")).build();
 
@@ -89,7 +90,7 @@ class SemanticAnalysisDiagnosticTests {
             }
         }
 
-        val result = SemanticVariableOrder.analyze(allPredicatesPerFormula);
+        val order = EvaluationOrder.of(PredicateGrouping.of(allPredicatesPerFormula));
 
         // Collect the formulas the SMTDD is built from.
         val booleanFormulas = new ArrayList<BooleanFormula>();
@@ -105,7 +106,7 @@ class SemanticAnalysisDiagnosticTests {
 
         // The SMTDD must build for the hospital scenario without exceeding the
         // node limit.
-        assertThatCode(() -> SmtddBuilder.build(result, booleanFormulas, 0, CompilerOptions.DEFAULTS.maxIndexDepth()))
+        assertThatCode(() -> SmtddBuilder.build(order, booleanFormulas, 0, CompilerOptions.DEFAULTS.maxIndexDepth()))
                 .doesNotThrowAnyException();
     }
 

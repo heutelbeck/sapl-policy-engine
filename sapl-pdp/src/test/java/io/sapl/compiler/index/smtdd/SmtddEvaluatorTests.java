@@ -137,19 +137,16 @@ class SmtddEvaluatorTests {
         }
     }
 
-    record EvaluatorContext(SmtddNode root, BinaryVariableOrder binaryOrder) {}
+    record EvaluatorContext(SmtddNode root, EvaluationOrder order) {}
 
     private static EvaluatorContext buildEvaluator(List<BooleanFormula> formulas) {
-        val predicatesPerFormula = extractPredicates(formulas);
-        val analysis             = SemanticVariableOrder.analyze(predicatesPerFormula);
-        val root                 = SmtddBuilder.build(analysis, formulas, 0, CompilerOptions.DEFAULTS.maxIndexDepth());
-        val binaryOrder          = new BinaryVariableOrder(analysis.ungroupedPredicates(),
-                analysis.formulasPerUngroupedPredicate());
-        return new EvaluatorContext(root, binaryOrder);
+        val order = EvaluationOrder.of(PredicateGrouping.of(extractPredicates(formulas)));
+        val root  = SmtddBuilder.build(order, formulas, 0, CompilerOptions.DEFAULTS.maxIndexDepth());
+        return new EvaluatorContext(root, order);
     }
 
     private static SmtddEvaluator.EvaluationResult evaluate(EvaluatorContext evaluator) {
-        return SmtddEvaluator.evaluate(evaluator.root, evaluator.binaryOrder, evaluationContext());
+        return SmtddEvaluator.evaluate(evaluator.root, evaluator.order, evaluationContext());
     }
 
 }

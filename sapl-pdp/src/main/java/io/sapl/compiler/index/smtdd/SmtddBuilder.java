@@ -22,7 +22,6 @@ import io.sapl.api.model.BooleanFormula.*;
 import io.sapl.api.model.Value;
 import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.compiler.index.IndexSizeLimitExceededException;
-import io.sapl.compiler.index.smtdd.SemanticVariableOrder.AnalysisResult;
 import io.sapl.compiler.index.smtdd.SmtddNode.*;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
@@ -34,17 +33,17 @@ import java.util.*;
 import static io.sapl.compiler.index.smtdd.SmtddNode.*;
 
 /**
- * Builds an SMTDD from the grouped and ungrouped predicates of the formulas.
+ * Builds an SMTDD from the formulas along an evaluation order.
  * <p>
  * Construction:
  * <ol>
  * <li>Build the formula diagram of each formula over its ungrouped
  * predicates.</li>
- * <li>For each constant comparison group, in the order of the groups, build a
- * grouped comparison node. Each child receives the candidate formulas that can
- * still be true for its constant. A formula without a grouped predicate of the
+ * <li>For each level of an operand, in the evaluation order, build a grouped
+ * comparison node. Each child receives the candidate formulas that can still
+ * be true for its constant. A formula without a grouped predicate of the
  * group is a candidate formula of every child.</li>
- * <li>After the last group, merge the formula diagrams of the candidate
+ * <li>After the last operand, merge the formula diagrams of the candidate
  * formulas.</li>
  * </ol>
  */
@@ -57,8 +56,8 @@ public class SmtddBuilder {
     /**
      * Builds the SMTDD of the given formulas.
      *
-     * @param analysis the constant comparison groups and the ungrouped predicates
-     * of the formulas
+     * @param order the evaluation order of the operands and the ungrouped
+     * predicates of the formulas
      * @param formulas the formulas, at their formula index
      * @param maxIndexNodes maximum allowed nodes (0 = unlimited)
      * @param maxIndexDepth maximum number of predicates one decision diagram
@@ -67,24 +66,22 @@ public class SmtddBuilder {
      * @throws IndexSizeLimitExceededException if the node count exceeds its limit
      * or a diagram decides more predicates than the depth limit
      */
-    public static SmtddNode build(AnalysisResult analysis, List<BooleanFormula> formulas, int maxIndexNodes,
+    public static SmtddNode build(EvaluationOrder order, List<BooleanFormula> formulas, int maxIndexNodes,
             int maxIndexDepth) {
 
-        val constantComparisonGroups = analysis.constantComparisonGroups();
-        val formulaCount             = formulas.size();
+        val formulaCount = formulas.size();
+        val table        = new SmtddUniqueTable();
 
-        val binaryOrder = buildBinaryVariableOrder(analysis);
-        val table       = new SmtddUniqueTable();
-
-        log.debug("SMTDD: building {} formula diagrams ({} ungrouped predicates)", formulaCount, binaryOrder.size());
+        log.debug("SMTDD: building {} formula diagrams ({} ungrouped predicates)", formulaCount,
+                order.size() - order.operandCount());
         val formulaDiagrams = new ArrayList<SmtddNode>(formulaCount);
         val formulaLevels   = new ArrayList<BitSet>(formulaCount);
         for (var i = 0; i < formulaCount; i++) {
             val levels = new BitSet();
-            collectLevels(binaryOrder, formulas.get(i), levels);
+            collectLevels(order, formulas.get(i), levels);
             checkDepth(levels, maxIndexDepth);
             formulaLevels.add(levels);
-            formulaDiagrams.add(buildFormulaDiagram(table, binaryOrder, formulas.get(i), i));
+            formulaDiagrams.add(buildFormulaDiagram(table, order, formulas.get(i), i));
         }
         log.debug("SMTDD: formula diagrams built ({} nodes in table)", table.size());
 
@@ -92,8 +89,7 @@ public class SmtddBuilder {
         allFormulas.set(0, formulaCount);
 
         val diagrams = new FormulaDiagrams(formulaDiagrams, formulaLevels, table);
-        val root     = buildGroupedComparisonNodes(constantComparisonGroups, 0, allFormulas, diagrams, maxIndexNodes,
-                maxIndexDepth);
+        val root     = buildGroupedComparisonNodes(order, 0, allFormulas, diagrams, maxIndexNodes, maxIndexDepth);
 
         log.debug("SMTDD: construction complete ({} nodes in table)", table.size());
         return root;
@@ -108,34 +104,34 @@ public class SmtddBuilder {
             List<BitSet> formulaLevels,
             SmtddUniqueTable table) {}
 
-    private static SmtddNode buildGroupedComparisonNodes(List<ConstantComparisonGroup> groups, int groupIndex,
-            BitSet candidateFormulas, FormulaDiagrams diagrams, int maxIndexNodes, int maxIndexDepth) {
+    private static SmtddNode buildGroupedComparisonNodes(EvaluationOrder order, int level, BitSet candidateFormulas,
+            FormulaDiagrams diagrams, int maxIndexNodes, int maxIndexDepth) {
 
-        if (groupIndex >= groups.size()) {
+        if (level >= order.operandCount()) {
             return mergeFormulaDiagrams(candidateFormulas, diagrams, maxIndexNodes, maxIndexDepth);
         }
 
-        val group              = groups.get(groupIndex);
+        val group              = order.groupAt(level);
         val candidatesPerChild = group.candidatesPerChild(candidateFormulas);
 
         if (candidatesPerChild.doesNotSplit(candidateFormulas)) {
-            return buildGroupedComparisonNodes(groups, groupIndex + 1, candidateFormulas, diagrams, maxIndexNodes,
+            return buildGroupedComparisonNodes(order, level + 1, candidateFormulas, diagrams, maxIndexNodes,
                     maxIndexDepth);
         }
 
-        log.debug("SMTDD: grouped comparison node (group {}/{}): {} constants", groupIndex + 1, groups.size(),
+        log.debug("SMTDD: grouped comparison node (level {} of {} operands): {} constants", level, order.operandCount(),
                 candidatesPerChild.constantChildCandidates().size());
 
         val constantChildren = new HashMap<Value, SmtddNode>();
         for (val entry : candidatesPerChild.constantChildCandidates().entrySet()) {
-            constantChildren.put(entry.getKey(), buildGroupedComparisonNodes(groups, groupIndex + 1, entry.getValue(),
+            constantChildren.put(entry.getKey(), buildGroupedComparisonNodes(order, level + 1, entry.getValue(),
                     diagrams, maxIndexNodes, maxIndexDepth));
         }
 
-        val defaultChild = buildGroupedComparisonNodes(groups, groupIndex + 1,
-                candidatesPerChild.defaultChildCandidates(), diagrams, maxIndexNodes, maxIndexDepth);
+        val defaultChild = buildGroupedComparisonNodes(order, level + 1, candidatesPerChild.defaultChildCandidates(),
+                diagrams, maxIndexNodes, maxIndexDepth);
 
-        return new GroupedComparisonNode(group.getOperand(), constantChildren, defaultChild, defaultChild,
+        return new GroupedComparisonNode(level, group.getOperand(), constantChildren, defaultChild, defaultChild,
                 candidatesPerChild.errorFallbackFormulas(), candidatesPerChild.invalidKeyFallbackFormulas());
     }
 
@@ -181,12 +177,12 @@ public class SmtddBuilder {
         }
     }
 
-    private static void collectLevels(BinaryVariableOrder order, BooleanFormula formula, BitSet levels) {
+    private static void collectLevels(EvaluationOrder order, BooleanFormula formula, BitSet levels) {
         switch (formula) {
         case Constant ignored    -> { /* decides no predicate */ }
         case Atom(var predicate) -> {
             val level = order.levelOf(predicate);
-            if (level >= 0) {
+            if (level != EvaluationOrder.NO_LEVEL) {
                 levels.set(level);
             }
         }
@@ -240,21 +236,21 @@ public class SmtddBuilder {
         return table.predicateNode(topLevel, trueChild, falseChild, errorChild);
     }
 
-    private static SmtddNode buildFormulaDiagram(SmtddUniqueTable table, BinaryVariableOrder order,
-            BooleanFormula formula, int formulaIndex) {
+    private static SmtddNode buildFormulaDiagram(SmtddUniqueTable table, EvaluationOrder order, BooleanFormula formula,
+            int formulaIndex) {
         val formulaTag = new BitSet();
         formulaTag.set(formulaIndex);
         val matched = table.terminalNode(formulaTag);
         return buildDiagram(table, order, formula, matched);
     }
 
-    private static SmtddNode buildDiagram(SmtddUniqueTable table, BinaryVariableOrder order, BooleanFormula formula,
+    private static SmtddNode buildDiagram(SmtddUniqueTable table, EvaluationOrder order, BooleanFormula formula,
             TerminalNode matched) {
         return switch (formula) {
         case Constant(var value) -> value ? matched : SmtddUniqueTable.EMPTY;
         case Atom(var predicate) -> {
             val level = order.levelOf(predicate);
-            if (level < 0) {
+            if (level == EvaluationOrder.NO_LEVEL) {
                 // A grouped predicate has no level. Its grouped comparison node decides it,
                 // and below the child for its constant it is true.
                 yield matched;
@@ -279,13 +275,13 @@ public class SmtddBuilder {
         };
     }
 
-    private static SmtddNode buildDiagramNot(SmtddUniqueTable table, BinaryVariableOrder order, BooleanFormula operand,
+    private static SmtddNode buildDiagramNot(SmtddUniqueTable table, EvaluationOrder order, BooleanFormula operand,
             TerminalNode matched) {
         return switch (operand) {
         case Constant(var value) -> value ? SmtddUniqueTable.EMPTY : matched;
         case Atom(var predicate) -> {
             val level = order.levelOf(predicate);
-            if (level < 0) {
+            if (level == EvaluationOrder.NO_LEVEL) {
                 // A negated grouped predicate is false below the child for its constant.
                 yield SmtddUniqueTable.EMPTY;
             }
@@ -389,12 +385,6 @@ public class SmtddBuilder {
             SmtddNode left, SmtddNode right) {
         val resultsOfLeft = cache.get(left);
         return resultsOfLeft == null ? null : resultsOfLeft.get(right);
-    }
-
-    private static BinaryVariableOrder buildBinaryVariableOrder(AnalysisResult analysis) {
-        val predicates           = analysis.ungroupedPredicates();
-        val formulasPerPredicate = analysis.formulasPerUngroupedPredicate();
-        return new BinaryVariableOrder(predicates, formulasPerPredicate);
     }
 
     private static int levelOf(SmtddNode node) {

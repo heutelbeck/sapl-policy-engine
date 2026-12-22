@@ -20,81 +20,45 @@ package io.sapl.compiler.index.smtdd;
 import io.sapl.api.model.*;
 import io.sapl.compiler.expressions.BinaryOperationCompiler.BinaryPureValue;
 import io.sapl.compiler.expressions.BinaryOperationCompiler.BinaryValuePure;
-import lombok.experimental.UtilityClass;
 import lombok.val;
 
 import java.util.*;
 
 /**
- * Analyzes predicates for semantic grouping opportunities.
+ * The grouping of the predicates of all formulas.
  * <p>
- * Identifies the constant comparisons that share an operand (e.g.,
- * {@code subject.role == "doctor"}, {@code subject.role == "nurse"}). They
- * form a constant comparison group, which one grouped comparison node decides
- * by evaluating the operand once and looking up its value among the constants.
+ * The constant comparisons that share an operand (e.g.,
+ * {@code subject.role == "doctor"}, {@code subject.role == "nurse"}) form a
+ * constant comparison group, which one grouped comparison node decides by
+ * evaluating the operand once and looking up its value among the constants.
  * <p>
  * Every other predicate is an ungrouped predicate: a predicate that is no
  * constant comparison, a constant comparison whose group has fewer than two
  * constants, and a predicate that must not be grouped.
+ *
+ * @param constantComparisonGroups the constant comparison groups
+ * @param ungroupedPredicates the predicates in no group
+ * @param formulasPerUngroupedPredicate per ungrouped predicate, the formulas
+ * it occurs in
  */
-@UtilityClass
-public class SemanticVariableOrder {
+public record PredicateGrouping(
+        List<ConstantComparisonGroup> constantComparisonGroups,
+        List<IndexPredicate> ungroupedPredicates,
+        Map<IndexPredicate, List<Integer>> formulasPerUngroupedPredicate) {
 
-    /**
-     * The constant comparison groups and the ungrouped predicates of the
-     * formulas.
-     *
-     * @param constantComparisonGroups the groups, sorted by their number of
-     * constants descending
-     * @param ungroupedPredicates the predicates in no group
-     * @param formulasPerUngroupedPredicate per ungrouped predicate, the formulas
-     * it occurs in
-     */
-    public record AnalysisResult(
-            List<ConstantComparisonGroup> constantComparisonGroups,
-            List<IndexPredicate> ungroupedPredicates,
-            Map<IndexPredicate, List<Integer>> formulasPerUngroupedPredicate) {
-
-        static final String REPORT_GROUPS_SUFFIX = " constant comparison groups";
-        static final String REPORT_HEADER = "Predicate grouping: ";
-        static final String REPORT_UNGROUPED = "Ungrouped predicates: ";
-
-        /**
-         * Renders a human-readable summary of the analysis for diagnostic logging.
-         *
-         * @return multi-line analysis report
-         */
-        String toAnalysisReport() {
-            val report = new StringBuilder();
-            report.append(REPORT_HEADER).append(constantComparisonGroups.size()).append(REPORT_GROUPS_SUFFIX)
-                    .append('\n');
-            for (var i = 0; i < constantComparisonGroups.size(); i++) {
-                val group = constantComparisonGroups.get(i);
-                report.append("  Group ").append(i).append(": hash=").append(group.getOperand().semanticHash())
-                        .append(", ").append(group.getRequiringFormulas().size()).append(" required constants, ")
-                        .append(group.getExcludingFormulas().size()).append(" excluded constants, ")
-                        .append(group.constantCount()).append(" distinct constants\n");
-            }
-            report.append(REPORT_UNGROUPED).append(ungroupedPredicates.size()).append('\n');
-            for (val pred : ungroupedPredicates) {
-                val count     = formulasPerUngroupedPredicate.get(pred).size();
-                val innerType = pred.operator().getClass().getSimpleName();
-                report.append("  predicate hash=").append(pred.semanticHash()).append(" -> ").append(count)
-                        .append(" formulas (").append(innerType).append(")\n");
-            }
-            return report.toString();
-        }
-    }
+    static final String REPORT_GROUPS_SUFFIX = " constant comparison groups";
+    static final String REPORT_HEADER = "Predicate grouping: ";
+    static final String REPORT_UNGROUPED = "Ungrouped predicates: ";
 
     /**
      * Groups the constant comparisons of all formulas by their operand. Every
      * predicate may be grouped.
      *
      * @param formulaPredicates for each formula index, the predicates it references
-     * @return the constant comparison groups and the ungrouped predicates
+     * @return the grouping of the predicates
      */
-    public static AnalysisResult analyze(List<List<IndexPredicate>> formulaPredicates) {
-        return analyze(formulaPredicates, Set.of());
+    public static PredicateGrouping of(List<List<IndexPredicate>> formulaPredicates) {
+        return of(formulaPredicates, Set.of());
     }
 
     /**
@@ -110,9 +74,9 @@ public class SemanticVariableOrder {
      *
      * @param formulaPredicates for each formula index, the predicates it references
      * @param nonGroupablePredicates predicates that must not be grouped
-     * @return the constant comparison groups and the ungrouped predicates
+     * @return the grouping of the predicates
      */
-    public static AnalysisResult analyze(List<List<IndexPredicate>> formulaPredicates,
+    public static PredicateGrouping of(List<List<IndexPredicate>> formulaPredicates,
             Set<IndexPredicate> nonGroupablePredicates) {
         val groupsByOperandHash        = new HashMap<Long, ConstantComparisonGroup>();
         val ungroupedPredicateFormulas = new HashMap<IndexPredicate, List<Integer>>();
@@ -131,10 +95,34 @@ public class SemanticVariableOrder {
         // groups become ungrouped predicates.
         val constantComparisonGroups = pruneSmallGroups(groupsByOperandHash, formulaPredicates,
                 ungroupedPredicateFormulas);
-        constantComparisonGroups.sort(Comparator.comparingInt(ConstantComparisonGroup::constantCount).reversed());
 
         val ungroupedPredicates = new ArrayList<>(ungroupedPredicateFormulas.keySet());
-        return new AnalysisResult(constantComparisonGroups, ungroupedPredicates, ungroupedPredicateFormulas);
+        return new PredicateGrouping(constantComparisonGroups, ungroupedPredicates, ungroupedPredicateFormulas);
+    }
+
+    /**
+     * Renders a human-readable summary of the grouping for diagnostic logging.
+     *
+     * @return multi-line report
+     */
+    String toReport() {
+        val report = new StringBuilder();
+        report.append(REPORT_HEADER).append(constantComparisonGroups.size()).append(REPORT_GROUPS_SUFFIX).append('\n');
+        for (var i = 0; i < constantComparisonGroups.size(); i++) {
+            val group = constantComparisonGroups.get(i);
+            report.append("  Group ").append(i).append(": hash=").append(group.getOperand().semanticHash()).append(", ")
+                    .append(group.getRequiringFormulas().size()).append(" required constants, ")
+                    .append(group.getExcludingFormulas().size()).append(" excluded constants, ")
+                    .append(group.constantCount()).append(" distinct constants\n");
+        }
+        report.append(REPORT_UNGROUPED).append(ungroupedPredicates.size()).append('\n');
+        for (val pred : ungroupedPredicates) {
+            val count     = formulasPerUngroupedPredicate.get(pred).size();
+            val innerType = pred.operator().getClass().getSimpleName();
+            report.append("  predicate hash=").append(pred.semanticHash()).append(" -> ").append(count)
+                    .append(" formulas (").append(innerType).append(")\n");
+        }
+        return report.toString();
     }
 
     private static ArrayList<ConstantComparisonGroup> pruneSmallGroups(

@@ -107,6 +107,42 @@ class SmtddBuilderTests {
     }
 
     @Nested
+    @DisplayName("levels")
+    class LevelTests {
+
+        @Test
+        @DisplayName("every node carries the level of what it evaluates")
+        void whenOperandsAndUngroupedPredicatesThenEveryNodeCarriesItsLevelInTheEvaluationOrder() {
+            val role       = stubOperand(100L);
+            val department = stubOperand(200L);
+            val ungrouped  = new Atom(configurablePredicate(1L));
+            val formulas   = List.<BooleanFormula>of(
+                    new And(new Atom(eqPredicate(role, Value.of("a"))),
+                            new Atom(eqPredicate(department, Value.of("x"))), ungrouped),
+                    new And(new Atom(eqPredicate(role, Value.of("b"))),
+                            new Atom(eqPredicate(department, Value.of("y")))),
+                    new And(new Atom(eqPredicate(role, Value.of("c"))), ungrouped));
+
+            val root = buildSmtdd(formulas);
+
+            assertThat(root).isInstanceOfSatisfying(GroupedComparisonNode.class, roleNode -> {
+                assertThat(roleNode.level()).isZero();
+                assertThat(roleNode.constantChildren().get(Value.of("a")))
+                        .isInstanceOfSatisfying(GroupedComparisonNode.class, departmentNode -> {
+                            assertThat(departmentNode.level()).isEqualTo(1);
+                            assertThat(departmentNode.constantChildren().get(Value.of("x"))).isInstanceOfSatisfying(
+                                    PredicateNode.class,
+                                    predicateNode -> assertThat(predicateNode.level()).isEqualTo(2));
+                        });
+                // No formula with role "c" compares the department, so no node of level 1
+                // is on this evaluation path.
+                assertThat(roleNode.constantChildren().get(Value.of("c"))).isInstanceOfSatisfying(PredicateNode.class,
+                        predicateNode -> assertThat(predicateNode.level()).isEqualTo(2));
+            });
+        }
+    }
+
+    @Nested
     @DisplayName("formula diagrams without a group")
     class UngroupedPredicateTests {
 
@@ -221,12 +257,11 @@ class SmtddBuilderTests {
         void whenNodeLimitExceededThenThrows() {
             // Two formulas with distinct ungrouped predicates force a merge, which
             // creates new nodes. A limit of 1 is immediately exceeded.
-            val formulas             = List.<BooleanFormula>of(new Atom(configurablePredicate(1L)),
+            val formulas = List.<BooleanFormula>of(new Atom(configurablePredicate(1L)),
                     new Atom(configurablePredicate(2L)));
-            val predicatesPerFormula = extractPredicates(formulas);
-            val analysis             = SemanticVariableOrder.analyze(predicatesPerFormula);
+            val order    = orderOf(formulas);
 
-            assertThatThrownBy(() -> SmtddBuilder.build(analysis, formulas, 1, DEPTH_LIMIT))
+            assertThatThrownBy(() -> SmtddBuilder.build(order, formulas, 1, DEPTH_LIMIT))
                     .isInstanceOf(IndexSizeLimitExceededException.class);
         }
     }
@@ -238,8 +273,7 @@ class SmtddBuilderTests {
         private static final int LIMIT = 3;
 
         private static SmtddNode buildWithinDepth(List<BooleanFormula> formulas) {
-            val analysis = SemanticVariableOrder.analyze(extractPredicates(formulas));
-            return SmtddBuilder.build(analysis, formulas, 0, LIMIT);
+            return SmtddBuilder.build(orderOf(formulas), formulas, 0, LIMIT);
         }
 
         private static BooleanFormula conjunctionOf(long... hashes) {
@@ -332,10 +366,12 @@ class SmtddBuilderTests {
         return predicateNodes;
     }
 
+    private static EvaluationOrder orderOf(List<BooleanFormula> formulas) {
+        return EvaluationOrder.of(PredicateGrouping.of(extractPredicates(formulas)));
+    }
+
     private static SmtddNode buildSmtdd(List<BooleanFormula> formulas) {
-        val predicatesPerFormula = extractPredicates(formulas);
-        val analysis             = SemanticVariableOrder.analyze(predicatesPerFormula);
-        return SmtddBuilder.build(analysis, formulas, 0, DEPTH_LIMIT);
+        return SmtddBuilder.build(orderOf(formulas), formulas, 0, DEPTH_LIMIT);
     }
 
 }

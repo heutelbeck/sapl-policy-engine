@@ -53,7 +53,7 @@ public class SmtddPolicyIndex implements PolicyIndex {
     static final String ERROR_UNEXPECTED_APPLICABILITY_TYPE = "Unexpected applicability expression type (streaming operators cannot be indexed): %s.";
 
     private final SmtddNode                      root;
-    private final BinaryVariableOrder            binaryOrder;
+    private final EvaluationOrder                order;
     private final List<List<CompiledDocument>>   formulaDocuments;
     private final List<CompiledDocument>         alwaysApplicable;
     private final List<PolicyMatches.ErrorMatch> alwaysErrorMatches;
@@ -122,14 +122,13 @@ public class SmtddPolicyIndex implements PolicyIndex {
             return new SmtddPolicyIndex(SmtddUniqueTable.EMPTY, null, List.of(), alwaysApplicable, alwaysErrorMatches);
         }
 
-        val analysis = SemanticVariableOrder.analyze(formulaPredicates, nonGroupablePredicates);
-        log.debug("SMTDD index analysis:\n{}", analysis.toAnalysisReport());
+        val grouping = PredicateGrouping.of(formulaPredicates, nonGroupablePredicates);
+        log.debug("SMTDD index predicate grouping:\n{}", grouping.toReport());
 
-        val root        = SmtddBuilder.build(analysis, formulas, maxIndexNodes, maxIndexDepth);
-        val binaryOrder = new BinaryVariableOrder(analysis.ungroupedPredicates(),
-                analysis.formulasPerUngroupedPredicate());
+        val order = EvaluationOrder.of(grouping);
+        val root  = SmtddBuilder.build(order, formulas, maxIndexNodes, maxIndexDepth);
 
-        return new SmtddPolicyIndex(root, binaryOrder, formulaDocuments, alwaysApplicable, alwaysErrorMatches);
+        return new SmtddPolicyIndex(root, order, formulaDocuments, alwaysApplicable, alwaysErrorMatches);
     }
 
     private static List<IndexPredicate> collectPredicates(BooleanFormula formula) {
@@ -179,8 +178,8 @@ public class SmtddPolicyIndex implements PolicyIndex {
         val trueMatches  = new ArrayList<CompiledDocument>(alwaysApplicable);
         val errorMatches = new ArrayList<>(alwaysErrorMatches);
 
-        if (binaryOrder != null) {
-            val result           = SmtddEvaluator.evaluate(root, binaryOrder, ctx);
+        if (order != null) {
+            val result           = SmtddEvaluator.evaluate(root, order, ctx);
             val matchedFormulas  = result.matchedFormulas();
             val fallbackFormulas = result.fallbackFormulas();
 
@@ -210,11 +209,11 @@ public class SmtddPolicyIndex implements PolicyIndex {
             }
         }
 
-        if (binaryOrder == null) {
+        if (order == null) {
             return;
         }
 
-        val result           = SmtddEvaluator.evaluate(root, binaryOrder, ctx);
+        val result           = SmtddEvaluator.evaluate(root, order, ctx);
         val matchedFormulas  = result.matchedFormulas();
         val fallbackFormulas = result.fallbackFormulas();
 

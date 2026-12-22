@@ -26,6 +26,7 @@ import lombok.experimental.UtilityClass;
 import lombok.val;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -134,6 +135,14 @@ class SmtddTestFixtures {
                 return this == other;
             }
         };
+    }
+
+    public static BitSet bitsetOf(int... indices) {
+        val bits = new BitSet();
+        for (val index : indices) {
+            bits.set(index);
+        }
+        return bits;
     }
 
     public static List<List<IndexPredicate>> extractPredicates(List<BooleanFormula> formulas) {

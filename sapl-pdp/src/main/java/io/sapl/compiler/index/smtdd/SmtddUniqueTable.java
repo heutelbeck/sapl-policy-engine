@@ -68,7 +68,7 @@ class SmtddUniqueTable {
      * where its predicate is true, or where it is false if the literal is
      * negated. Both polarities route errors to EMPTY.
      *
-     * @param level predicate index in the binary variable order
+     * @param level the level of the predicate in the evaluation order
      * @param matched terminal node reached when the literal holds
      * @param negated whether the literal is the negation of its predicate
      * @return the interned predicate node
@@ -91,7 +91,7 @@ class SmtddUniqueTable {
      * identical children can hide an error. The evaluator records the error
      * fallback formulas for direct evaluation only when it visits the node.
      *
-     * @param level predicate index in the binary variable order
+     * @param level the level of the predicate in the evaluation order
      * @param trueChild child when predicate is true
      * @param falseChild child when predicate is false
      * @param errorChild child when predicate errors

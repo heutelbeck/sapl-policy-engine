@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import java.util.BitSet;
 import java.util.HashMap;
 
+import static io.sapl.compiler.index.smtdd.SmtddTestFixtures.bitsetOf;
 import static io.sapl.compiler.index.smtdd.SmtddTestFixtures.stubOperand;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -155,8 +156,8 @@ class SmtddNodeAndUniqueTableTests {
             val constantChildren = new HashMap<Value, SmtddNode>();
             constantChildren.put(Value.of("alpha"), matchedA);
             constantChildren.put(Value.of("beta"), matchedB);
-            val node = new GroupedComparisonNode(stubOperand(42L), constantChildren, SmtddUniqueTable.EMPTY,
-                    SmtddUniqueTable.EMPTY, bitsetOf(0, 1), new BitSet());
+            val node = new GroupedComparisonNode(0, stubOperand(42L), constantChildren, SmtddUniqueTable.EMPTY,
+                    SmtddUniqueTable.EMPTY, bitsetOf(0, 1), bitsetOf());
             val tree = node.toTree();
             assertThat(tree).contains("GROUP(").contains("alpha").contains("beta").doesNotContain("default:");
         }
@@ -170,8 +171,8 @@ class SmtddNodeAndUniqueTableTests {
             val constantChildren = new HashMap<Value, SmtddNode>();
             constantChildren.put(Value.of("x"), matchedA);
             constantChildren.put(Value.of("y"), SmtddUniqueTable.EMPTY);
-            val node = new GroupedComparisonNode(stubOperand(42L), constantChildren, matchedDef, matchedDef,
-                    bitsetOf(0), new BitSet());
+            val node = new GroupedComparisonNode(0, stubOperand(42L), constantChildren, matchedDef, matchedDef,
+                    bitsetOf(0), bitsetOf());
             assertThat(node.toTree()).contains("default:");
         }
 
@@ -192,14 +193,6 @@ class SmtddNodeAndUniqueTableTests {
             val node  = table.terminalNode(bitsetOf(3, 7));
             assertThat(node.toTree()).contains("matched=").contains("3").contains("7");
         }
-    }
-
-    private static BitSet bitsetOf(int... indices) {
-        val bits = new BitSet();
-        for (val index : indices) {
-            bits.set(index);
-        }
-        return bits;
     }
 
 }

@@ -61,18 +61,18 @@ class SmtddEvaluator {
      * Evaluates the SMTDD against the given context.
      *
      * @param root the SMTDD root node
-     * @param binaryOrder the variable order for binary decision predicates
+     * @param order the evaluation order the SMTDD was built with
      * @param ctx the evaluation context
      * @return the matched formulas and the fallback formulas
      */
-    static EvaluationResult evaluate(SmtddNode root, BinaryVariableOrder binaryOrder, EvaluationContext ctx) {
+    static EvaluationResult evaluate(SmtddNode root, EvaluationOrder order, EvaluationContext ctx) {
         val        fallbackFormulas = new BitSet();
         ErrorValue firstError       = null;
         var        node             = root;
 
         while (!(node instanceof TerminalNode(BitSet matchedByTerminal))) {
             switch (node) {
-            case GroupedComparisonNode(var operand, var constantChildren, var defaultChild, var errorChild, var errorFallbackFormulas, var invalidKeyFallbackFormulas) -> {
+            case GroupedComparisonNode(int ignoredLevel, var operand, var constantChildren, var defaultChild, var errorChild, var errorFallbackFormulas, var invalidKeyFallbackFormulas) -> {
                 val result = operand.evaluate(ctx);
                 if (result instanceof ErrorValue error) {
                     firstError = firstEncountered(firstError, error);
@@ -84,12 +84,12 @@ class SmtddEvaluator {
                     node = constantChild != null ? constantChild : defaultChild;
                 }
             }
-            case PredicateNode(int level, var trueChild, var falseChild, var errorChild)                                                                               -> {
-                val result = binaryOrder.predicateAt(level).operator().evaluate(ctx);
+            case PredicateNode(int level, var trueChild, var falseChild, var errorChild)                                                                                                 -> {
+                val result = order.predicateAt(level).operator().evaluate(ctx);
                 switch (result) {
                 case ErrorValue error           -> {
                     firstError = firstEncountered(firstError, error);
-                    fallbackFormulas.or(binaryOrder.errorFallbackFormulas(level));
+                    fallbackFormulas.or(order.errorFallbackFormulas(level));
                     node = errorChild;
                 }
                 case BooleanValue(var b) when b -> node = trueChild;
@@ -97,12 +97,12 @@ class SmtddEvaluator {
                 default                         -> {
                     // A result that is no Boolean is a type error. It leads to the error
                     // child and the formulas of the predicate fall back to direct evaluation.
-                    fallbackFormulas.or(binaryOrder.errorFallbackFormulas(level));
+                    fallbackFormulas.or(order.errorFallbackFormulas(level));
                     node = errorChild;
                 }
                 }
             }
-            case TerminalNode ignored                                                                                                                                  ->
+            case TerminalNode ignored                                                                                                                                                    ->
                 { /* handled by while condition */ }
             }
         }

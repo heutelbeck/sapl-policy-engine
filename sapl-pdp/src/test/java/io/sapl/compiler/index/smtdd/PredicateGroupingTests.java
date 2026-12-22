@@ -23,7 +23,6 @@ import io.sapl.api.model.BooleanFormula.And;
 import io.sapl.api.model.BooleanFormula.Atom;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
-import io.sapl.compiler.index.smtdd.SemanticVariableOrder.AnalysisResult;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -35,8 +34,8 @@ import static io.sapl.compiler.index.IndexTestFixtures.configurablePredicate;
 import static io.sapl.compiler.index.smtdd.SmtddTestFixtures.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DisplayName("SemanticVariableOrder")
-class SemanticVariableOrderTests {
+@DisplayName("PredicateGrouping")
+class PredicateGroupingTests {
 
     @Nested
     @DisplayName("constant comparison groups")
@@ -49,7 +48,7 @@ class SemanticVariableOrderTests {
             val formulas = List.<BooleanFormula>of(new Atom(eqPredicate(operand, Value.of("a"))),
                     new Atom(eqPredicate(operand, Value.of("b"))));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            val result = PredicateGrouping.of(extractPredicates(formulas));
             assertThat(result).satisfies(r -> assertThat(r.constantComparisonGroups()).hasSize(1),
                     r -> assertThat(r.constantComparisonGroups().getFirst().getRequiringFormulas()).hasSize(2));
         }
@@ -65,7 +64,7 @@ class SemanticVariableOrderTests {
                     new And(new Atom(eqPredicate(operandA, Value.of("b"))),
                             new Atom(eqPredicate(operandB, Value.of("y")))));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            val result = PredicateGrouping.of(extractPredicates(formulas));
             assertThat(result.constantComparisonGroups()).hasSize(2);
         }
 
@@ -76,7 +75,7 @@ class SemanticVariableOrderTests {
             val formulas = List.<BooleanFormula>of(new Atom(eqPredicate(operand, Value.of("a"))),
                     new Atom(configurablePredicate(1L)));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            val result = PredicateGrouping.of(extractPredicates(formulas));
             assertThat(result).satisfies(r -> assertThat(r.constantComparisonGroups()).isEmpty(),
                     r -> assertThat(r.ungroupedPredicates()).isNotEmpty());
         }
@@ -95,7 +94,7 @@ class SemanticVariableOrderTests {
             val formulas           = List.<BooleanFormula>of(new Atom(eqPredicate(operandA, Value.of("a1"))),
                     new Atom(eqPredicate(operandA, Value.of("a2"))), new Atom(collidingPredicate));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            val result = PredicateGrouping.of(extractPredicates(formulas));
 
             assertThat(result)
                     .satisfies(
@@ -112,7 +111,7 @@ class SemanticVariableOrderTests {
             val formulas = List.<BooleanFormula>of(new Atom(configurablePredicate(1L)),
                     new Atom(configurablePredicate(2L)));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            val result = PredicateGrouping.of(extractPredicates(formulas));
             assertThat(result).satisfies(r -> assertThat(r.constantComparisonGroups()).isEmpty(),
                     r -> assertThat(r.ungroupedPredicates()).hasSize(2));
         }
@@ -130,7 +129,7 @@ class SemanticVariableOrderTests {
             val formulas = List.<BooleanFormula>of(new Atom(eqPredicate(operand, Value.of("a"))),
                     new Atom(nePredicate(operand, Value.of("b"))));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            val result = PredicateGrouping.of(extractPredicates(formulas));
             assertThat(result.constantComparisonGroups()).hasSize(1);
             val group = result.constantComparisonGroups().getFirst();
             assertThat(group).satisfies(g -> assertThat(g.getRequiringFormulas()).hasSize(1),
@@ -144,7 +143,7 @@ class SemanticVariableOrderTests {
             val formulas = List.<BooleanFormula>of(new Atom(eqPredicate(operand, Value.of("a"))),
                     new Atom(nePredicate(operand, Value.of("b"))));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            val result = PredicateGrouping.of(extractPredicates(formulas));
             assertThat(result.constantComparisonGroups()).hasSize(1);
         }
     }
@@ -161,7 +160,7 @@ class SemanticVariableOrderTests {
             val formulas = List.<BooleanFormula>of(new Atom(inPredicate(operand, array)),
                     new Atom(eqPredicate(operand, Value.of("w"))));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            val result = PredicateGrouping.of(extractPredicates(formulas));
             assertThat(result.constantComparisonGroups()).hasSize(1);
             // 3 array elements + 1 == constant = 4 distinct constants
             assertThat(result.constantComparisonGroups().getFirst().getRequiringFormulas()).hasSize(4);
@@ -176,7 +175,7 @@ class SemanticVariableOrderTests {
             val formulas = List.<BooleanFormula>of(new Atom(inPredicate(operand, object)),
                     new Atom(eqPredicate(operand, Value.of("other"))));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            val result = PredicateGrouping.of(extractPredicates(formulas));
             assertThat(result.constantComparisonGroups()).hasSize(1);
             // 2 object values + 1 == constant = 3 distinct constants
             assertThat(result.constantComparisonGroups().getFirst().getRequiringFormulas()).hasSize(3);
@@ -192,7 +191,7 @@ class SemanticVariableOrderTests {
                     new Atom(inPredicate(operand, new ArrayValue(List.of(Value.of("a"), Value.of("b"))))),
                     new Atom(emptyPredicate));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            val result = PredicateGrouping.of(extractPredicates(formulas));
             assertThat(result).satisfies(r -> assertThat(r.ungroupedPredicates()).contains(emptyPredicate),
                     r -> assertThat(r.constantComparisonGroups())
                             .noneMatch(group -> group.getGroupedPredicates().contains(emptyPredicate)));
@@ -205,7 +204,7 @@ class SemanticVariableOrderTests {
             val formulas = List.<BooleanFormula>of(new Atom(inPredicate(operand, Value.of("scalar"))),
                     new Atom(configurablePredicate(1L)));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            val result = PredicateGrouping.of(extractPredicates(formulas));
             assertThat(result).satisfies(r -> assertThat(r.constantComparisonGroups()).isEmpty(),
                     r -> assertThat(r.ungroupedPredicates()).hasSize(2));
         }
@@ -224,7 +223,7 @@ class SemanticVariableOrderTests {
             val formulas = List.<BooleanFormula>of(new Atom(hasPredicate(operand, object)),
                     new Atom(eqPredicate(operand, Value.of("other"))));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            val result = PredicateGrouping.of(extractPredicates(formulas));
             assertThat(result.constantComparisonGroups()).hasSize(1);
             // 2 object keys + 1 == constant = 3 distinct constants
             assertThat(result.constantComparisonGroups().getFirst().getRequiringFormulas()).hasSize(3);
@@ -241,7 +240,7 @@ class SemanticVariableOrderTests {
             val formulas       = List.<BooleanFormula>of(new Atom(hasPredicate(operand, populated)),
                     new Atom(emptyPredicate));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            val result = PredicateGrouping.of(extractPredicates(formulas));
             assertThat(result).satisfies(r -> assertThat(r.ungroupedPredicates()).contains(emptyPredicate),
                     r -> assertThat(r.constantComparisonGroups())
                             .noneMatch(group -> group.getGroupedPredicates().contains(emptyPredicate)));
@@ -255,7 +254,7 @@ class SemanticVariableOrderTests {
             val formulas = List.<BooleanFormula>of(new Atom(hasPredicate(operand, array)),
                     new Atom(configurablePredicate(1L)));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            val result = PredicateGrouping.of(extractPredicates(formulas));
             assertThat(result).satisfies(r -> assertThat(r.constantComparisonGroups()).isEmpty(),
                     r -> assertThat(r.ungroupedPredicates()).hasSize(2));
         }
@@ -273,7 +272,7 @@ class SemanticVariableOrderTests {
             val formulas = List.<BooleanFormula>of(new Atom(eqPredicate(operand, Value.of("only"))),
                     new Atom(configurablePredicate(1L)));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
+            val result = PredicateGrouping.of(extractPredicates(formulas));
             assertThat(result.constantComparisonGroups()).isEmpty();
             // 1 == predicate of the small group + 1 configurable predicate = 2
             assertThat(result.ungroupedPredicates()).hasSize(2);
@@ -287,11 +286,11 @@ class SemanticVariableOrderTests {
                     new And(new Atom(eqPredicate(operand, Value.of("a"))), new Atom(configurablePredicate(1L))),
                     new And(new Atom(eqPredicate(operand, Value.of("b"))), new Atom(configurablePredicate(2L))));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
-            val report = result.toAnalysisReport();
+            val result = PredicateGrouping.of(extractPredicates(formulas));
+            val report = result.toReport();
 
-            assertThat(report).contains(AnalysisResult.REPORT_HEADER).contains(AnalysisResult.REPORT_GROUPS_SUFFIX)
-                    .contains(AnalysisResult.REPORT_UNGROUPED);
+            assertThat(report).contains(PredicateGrouping.REPORT_HEADER)
+                    .contains(PredicateGrouping.REPORT_GROUPS_SUFFIX).contains(PredicateGrouping.REPORT_UNGROUPED);
         }
 
         @Test
@@ -304,8 +303,8 @@ class SemanticVariableOrderTests {
             val formulas = List.<BooleanFormula>of(new Atom(inPredicate(operand, Value.of("scalar"))),
                     new Atom(configurablePredicate(1L)));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
-            val report = result.toAnalysisReport();
+            val result = PredicateGrouping.of(extractPredicates(formulas));
+            val report = result.toReport();
 
             assertThat(report).contains("(BinaryPureValue)");
         }
@@ -316,12 +315,12 @@ class SemanticVariableOrderTests {
             val formulas = List.<BooleanFormula>of(new Atom(configurablePredicate(1L)),
                     new Atom(configurablePredicate(2L)));
 
-            val result = SemanticVariableOrder.analyze(extractPredicates(formulas));
-            val report = result.toAnalysisReport();
+            val result = PredicateGrouping.of(extractPredicates(formulas));
+            val report = result.toReport();
 
             // configurablePredicate is not wrapped, anonymous class has empty
             // simple name. Just verify report runs without error.
-            assertThat(report).contains(AnalysisResult.REPORT_UNGROUPED + 2);
+            assertThat(report).contains(PredicateGrouping.REPORT_UNGROUPED + 2);
         }
     }
 
