@@ -59,12 +59,14 @@ public class SmtddBuilder {
      * @param order the evaluation order of the operands and the ungrouped
      * predicates of the formulas
      * @param formulas the formulas, at their formula index
-     * @param maxIndexNodes maximum allowed nodes (0 = unlimited)
-     * @param maxIndexDepth maximum number of predicates one decision diagram
-     * decides
+     * @param maxIndexNodes maximum number of terminal nodes, predicate nodes and
+     * grouped comparison nodes created while building (0 = unlimited)
+     * @param maxIndexDepth maximum length of an evaluation path, counted as the
+     * grouped comparison nodes on it plus the ungrouped predicates of the
+     * candidate formulas below them
      * @return the root SMTDD node
      * @throws IndexSizeLimitExceededException if the node count exceeds its limit
-     * or a diagram decides more predicates than the depth limit
+     * or an evaluation path may be longer than the depth limit
      */
     public static SmtddNode build(EvaluationOrder order, List<BooleanFormula> formulas, int maxIndexNodes,
             int maxIndexDepth) {
@@ -79,7 +81,7 @@ public class SmtddBuilder {
         for (var i = 0; i < formulaCount; i++) {
             val levels = new BitSet();
             collectLevels(order, formulas.get(i), levels);
-            checkDepth(levels, maxIndexDepth);
+            checkDepth(levels.cardinality(), maxIndexDepth);
             formulaLevels.add(levels);
             formulaDiagrams.add(buildFormulaDiagram(table, order, formulas.get(i), i));
         }
@@ -89,7 +91,7 @@ public class SmtddBuilder {
         allFormulas.set(0, formulaCount);
 
         val diagrams = new FormulaDiagrams(formulaDiagrams, formulaLevels, table);
-        val root     = buildGroupedComparisonNodes(order, 0, allFormulas, diagrams, maxIndexNodes, maxIndexDepth);
+        val root     = buildGroupedComparisonNodes(order, 0, 0, allFormulas, diagrams, maxIndexNodes, maxIndexDepth);
 
         log.debug("SMTDD: construction complete ({} nodes in table)", table.size());
         return root;
@@ -104,19 +106,20 @@ public class SmtddBuilder {
             List<BitSet> formulaLevels,
             SmtddUniqueTable table) {}
 
-    private static SmtddNode buildGroupedComparisonNodes(EvaluationOrder order, int level, BitSet candidateFormulas,
-            FormulaDiagrams diagrams, int maxIndexNodes, int maxIndexDepth) {
+    // nodesOnPath is the number of grouped comparison nodes above the node that is built.
+    private static SmtddNode buildGroupedComparisonNodes(EvaluationOrder order, int level, int nodesOnPath,
+            BitSet candidateFormulas, FormulaDiagrams diagrams, int maxIndexNodes, int maxIndexDepth) {
 
         if (level >= order.operandCount()) {
-            return mergeFormulaDiagrams(candidateFormulas, diagrams, maxIndexNodes, maxIndexDepth);
+            return mergeFormulaDiagrams(candidateFormulas, nodesOnPath, diagrams, maxIndexNodes, maxIndexDepth);
         }
 
         val group              = order.groupAt(level);
         val candidatesPerChild = group.candidatesPerChild(candidateFormulas);
 
         if (candidatesPerChild.doesNotSplit(candidateFormulas)) {
-            return buildGroupedComparisonNodes(order, level + 1, candidateFormulas, diagrams, maxIndexNodes,
-                    maxIndexDepth);
+            return buildGroupedComparisonNodes(order, level + 1, nodesOnPath, candidateFormulas, diagrams,
+                    maxIndexNodes, maxIndexDepth);
         }
 
         log.debug("SMTDD: grouped comparison node (level {} of {} operands): {} constants", level, order.operandCount(),
@@ -124,31 +127,34 @@ public class SmtddBuilder {
 
         val constantChildren = new HashMap<Value, SmtddNode>();
         for (val entry : candidatesPerChild.constantChildCandidates().entrySet()) {
-            constantChildren.put(entry.getKey(), buildGroupedComparisonNodes(order, level + 1, entry.getValue(),
-                    diagrams, maxIndexNodes, maxIndexDepth));
+            constantChildren.put(entry.getKey(), buildGroupedComparisonNodes(order, level + 1, nodesOnPath + 1,
+                    entry.getValue(), diagrams, maxIndexNodes, maxIndexDepth));
         }
 
-        val defaultChild = buildGroupedComparisonNodes(order, level + 1, candidatesPerChild.defaultChildCandidates(),
-                diagrams, maxIndexNodes, maxIndexDepth);
+        val defaultChild = buildGroupedComparisonNodes(order, level + 1, nodesOnPath + 1,
+                candidatesPerChild.defaultChildCandidates(), diagrams, maxIndexNodes, maxIndexDepth);
 
+        val table = diagrams.table();
+        table.countGroupedComparisonNode();
+        checkNodeCount(table, maxIndexNodes);
         return new GroupedComparisonNode(level, group.getOperand(), constantChildren, defaultChild, defaultChild,
                 candidatesPerChild.errorFallbackFormulas(), candidatesPerChild.invalidKeyFallbackFormulas());
     }
 
-    private static SmtddNode mergeFormulaDiagrams(BitSet candidateFormulas, FormulaDiagrams diagrams, int maxIndexNodes,
-            int maxIndexDepth) {
-        if (candidateFormulas.isEmpty()) {
-            return SmtddUniqueTable.EMPTY;
-        }
-
-        log.debug("SMTDD: merging the formula diagrams of {} candidate formulas", candidateFormulas.cardinality());
-
+    private static SmtddNode mergeFormulaDiagrams(BitSet candidateFormulas, int nodesOnPath, FormulaDiagrams diagrams,
+            int maxIndexNodes, int maxIndexDepth) {
         val levels = new BitSet();
         for (var formulaIndex = candidateFormulas.nextSetBit(0); formulaIndex >= 0; formulaIndex = candidateFormulas
                 .nextSetBit(formulaIndex + 1)) {
             levels.or(diagrams.formulaLevels().get(formulaIndex));
         }
-        checkDepth(levels, maxIndexDepth);
+        checkDepth(nodesOnPath + levels.cardinality(), maxIndexDepth);
+
+        if (candidateFormulas.isEmpty()) {
+            return SmtddUniqueTable.EMPTY;
+        }
+
+        log.debug("SMTDD: merging the formula diagrams of {} candidate formulas", candidateFormulas.cardinality());
 
         val       table  = diagrams.table();
         val       cache  = new IdentityHashMap<SmtddNode, IdentityHashMap<SmtddNode, SmtddNode>>();
@@ -159,21 +165,28 @@ public class SmtddBuilder {
                 merged = diagrams.formulaDiagrams().get(formulaIndex);
             } else {
                 merged = merge(table, merged, diagrams.formulaDiagrams().get(formulaIndex), cache);
-                if (maxIndexNodes > 0 && table.size() > maxIndexNodes) {
-                    throw new IndexSizeLimitExceededException(table.size(), maxIndexNodes);
-                }
+                checkNodeCount(table, maxIndexNodes);
             }
         }
         return merged;
     }
 
-    // A diagram decides each of its predicates at most once on an evaluation path, so its
-    // depth is at most the number of predicates of its formulas. Building and merging it
+    // An evaluation path evaluates the grouped comparison nodes on it and then each ungrouped
+    // predicate of the candidate formulas at most once, so it is at most as long as their sum.
+    // The sum is an upper bound. A diagram within the limit has no longer evaluation path. A
+    // refused diagram may have had only shorter ones. Building and merging a formula diagram
     // take stack for every level.
-    private static void checkDepth(BitSet levels, int maxIndexDepth) {
-        val depth = levels.cardinality();
+    private static void checkDepth(int depth, int maxIndexDepth) {
         if (depth > maxIndexDepth) {
             throw IndexSizeLimitExceededException.forDepth(depth, maxIndexDepth);
+        }
+    }
+
+    // The table counts the nodes of intermediate results too, so its size is an upper bound
+    // of the nodes of the finished diagram.
+    private static void checkNodeCount(SmtddUniqueTable table, int maxIndexNodes) {
+        if (maxIndexNodes > 0 && table.size() > maxIndexNodes) {
+            throw new IndexSizeLimitExceededException(table.size(), maxIndexNodes);
         }
     }
 

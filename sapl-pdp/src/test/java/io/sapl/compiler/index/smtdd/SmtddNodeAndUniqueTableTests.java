@@ -125,6 +125,15 @@ class SmtddNodeAndUniqueTableTests {
             // 1 EMPTY (pre-loaded) + 1 terminal node + 1 predicate node = 3
             assertThat(table.size()).isEqualTo(3);
         }
+
+        @Test
+        @DisplayName("size includes a counted grouped comparison node, which is not interned")
+        void whenGroupedComparisonNodeCountedThenSizeIncludesIt() {
+            val table = new SmtddUniqueTable();
+            table.countGroupedComparisonNode();
+            // 1 EMPTY (pre-loaded) + 1 grouped comparison node = 2
+            assertThat(table.size()).isEqualTo(2);
+        }
     }
 
     @Nested

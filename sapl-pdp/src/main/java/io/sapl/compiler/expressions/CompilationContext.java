@@ -276,18 +276,18 @@ public class CompilationContext {
     }
 
     /**
-     * Maximum SMTDD index-node budget. Exceeding this triggers fallback to the
-     * canonical index.
+     * Largest number of nodes of all kinds the SMTDD index may create while it
+     * is built. Exceeding this triggers fallback to the canonical index.
      *
-     * @return the SMTDD node budget
+     * @return the node limit of the SMTDD index
      */
     public int maxIndexNodes() {
         return compilerOptions.maxIndexNodes();
     }
 
     /**
-     * Largest number of predicates one decision diagram of the SMTDD index may
-     * decide before the build is refused.
+     * Longest evaluation path the SMTDD index may have before the build is
+     * refused.
      *
      * @return the depth limit of the SMTDD index
      */

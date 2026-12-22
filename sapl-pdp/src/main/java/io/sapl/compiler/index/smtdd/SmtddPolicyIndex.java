@@ -62,9 +62,9 @@ public class SmtddPolicyIndex implements PolicyIndex {
      * Creates an SMTDD index from compiled documents.
      *
      * @param documents the compiled documents to index
-     * @param maxIndexNodes maximum allowed nodes (0 = unlimited)
-     * @param maxIndexDepth maximum number of predicates one decision diagram
-     * decides
+     * @param maxIndexNodes maximum number of nodes of all kinds created while
+     * building (0 = unlimited)
+     * @param maxIndexDepth maximum length of an evaluation path
      * @return an SMTDD policy index
      * @throws io.sapl.compiler.index.IndexSizeLimitExceededException if the node
      * limit or the depth limit is exceeded

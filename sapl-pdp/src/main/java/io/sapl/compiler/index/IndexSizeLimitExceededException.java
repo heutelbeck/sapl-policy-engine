@@ -23,8 +23,8 @@ import java.io.Serial;
 
 /**
  * Thrown when a decision diagram index exceeds the configured maximum
- * node count during construction. Signals the index factory to fall
- * back to a simpler index strategy.
+ * node count or depth during construction. Signals the index factory to
+ * fall back to a simpler index strategy.
  */
 public class IndexSizeLimitExceededException extends RuntimeException {
 
@@ -43,11 +43,11 @@ public class IndexSizeLimitExceededException extends RuntimeException {
     }
 
     /**
-     * The refusal of a decision diagram that decides more predicates than
-     * allowed.
+     * The refusal of a decision diagram in which an evaluation path may be
+     * longer than allowed.
      *
-     * @param actualDepth the number of predicates the diagram decides
-     * @param limit the largest allowed number
+     * @param actualDepth the upper bound of the length of an evaluation path
+     * @param limit the largest allowed length
      * @return the exception that refuses the diagram
      */
     public static IndexSizeLimitExceededException forDepth(int actualDepth, int limit) {

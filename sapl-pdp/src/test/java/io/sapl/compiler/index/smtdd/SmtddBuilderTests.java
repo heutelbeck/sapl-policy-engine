@@ -35,6 +35,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -264,6 +265,35 @@ class SmtddBuilderTests {
             assertThatThrownBy(() -> SmtddBuilder.build(order, formulas, 1, DEPTH_LIMIT))
                     .isInstanceOf(IndexSizeLimitExceededException.class);
         }
+
+        // Two constant comparisons of one operand give the empty terminal node, one
+        // terminal node per formula and one grouped comparison node.
+        private static final int NODES_OF_ONE_GROUP = 4;
+
+        private static List<BooleanFormula> oneGroup() {
+            val operand = stubOperand(100L);
+            return List.of(new Atom(eqPredicate(operand, Value.of("a"))),
+                    new Atom(eqPredicate(operand, Value.of("b"))));
+        }
+
+        @Test
+        @DisplayName("a grouped comparison node counts as a node, so one node less than the diagram has is refused")
+        void whenTheGroupedComparisonNodeExceedsTheNodeLimitThenThrows() {
+            val formulas = oneGroup();
+            val order    = orderOf(formulas);
+
+            assertThatThrownBy(() -> SmtddBuilder.build(order, formulas, NODES_OF_ONE_GROUP - 1, DEPTH_LIMIT))
+                    .isInstanceOf(IndexSizeLimitExceededException.class);
+        }
+
+        @Test
+        @DisplayName("a diagram with as many nodes of all three kinds as the limit is built")
+        void whenTheNodesOfAllKindsAreAsManyAsTheLimitThenTheDiagramIsBuilt() {
+            val formulas = oneGroup();
+
+            assertThat(SmtddBuilder.build(orderOf(formulas), formulas, NODES_OF_ONE_GROUP, DEPTH_LIMIT))
+                    .isInstanceOf(GroupedComparisonNode.class);
+        }
     }
 
     @Nested
@@ -280,32 +310,50 @@ class SmtddBuilderTests {
             return new And(LongStream.of(hashes).mapToObj(SmtddBuilderTests::atom).toList());
         }
 
+        // One formula per constant. Each compares every operand with its constant and
+        // then requires the ungrouped predicates.
+        private static List<BooleanFormula> comparisonsOf(int operands, long... ungroupedHashes) {
+            return Stream.of("a", "b").<BooleanFormula>map(constant -> {
+                val conjuncts = new ArrayList<BooleanFormula>();
+                for (var operand = 1; operand <= operands; operand++) {
+                    conjuncts.add(new Atom(eqPredicate(stubOperand(100L * operand), Value.of(constant))));
+                }
+                LongStream.of(ungroupedHashes).mapToObj(SmtddBuilderTests::atom).forEach(conjuncts::add);
+                return new And(conjuncts);
+            }).toList();
+        }
+
         @MethodSource
         @ParameterizedTest(name = "{0}")
-        @DisplayName("a diagram that decides more predicates than the limit is refused")
-        void whenADiagramDecidesMorePredicatesThanTheLimitThenItIsRefused(String name, List<BooleanFormula> formulas) {
+        @DisplayName("a diagram in which an evaluation path may be longer than the limit is refused")
+        void whenAnEvaluationPathMayBeLongerThanTheLimitThenTheDiagramIsRefused(String name,
+                List<BooleanFormula> formulas) {
             assertThatThrownBy(() -> buildWithinDepth(formulas)).isInstanceOf(IndexSizeLimitExceededException.class);
         }
 
-        static Stream<Arguments> whenADiagramDecidesMorePredicatesThanTheLimitThenItIsRefused() {
+        static Stream<Arguments> whenAnEvaluationPathMayBeLongerThanTheLimitThenTheDiagramIsRefused() {
             return Stream.of(arguments("one formula over four predicates", List.of(conjunctionOf(1L, 2L, 3L, 4L))),
                     arguments("a negated formula over four predicates",
                             List.<BooleanFormula>of(new Not(new Or(atom(1L), atom(2L), atom(3L), atom(4L))))),
                     arguments("two formulas that share no predicate and have four together",
-                            List.of(conjunctionOf(1L, 2L), conjunctionOf(3L, 4L))));
+                            List.of(conjunctionOf(1L, 2L), conjunctionOf(3L, 4L))),
+                    arguments("a grouped comparison node above three predicates", comparisonsOf(1, 1L, 2L, 3L)),
+                    arguments("four grouped comparison nodes below each other", comparisonsOf(4)));
         }
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
-        @DisplayName("a diagram that decides as many predicates as the limit is built")
-        void whenNoDiagramDecidesMorePredicatesThanTheLimitThenTheIndexIsBuilt(String name,
+        @DisplayName("a diagram in which no evaluation path can be longer than the limit is built")
+        void whenNoEvaluationPathCanBeLongerThanTheLimitThenTheIndexIsBuilt(String name,
                 List<BooleanFormula> formulas) {
             assertThat(buildWithinDepth(formulas)).isNotSameAs(SmtddUniqueTable.EMPTY);
         }
 
-        static Stream<Arguments> whenNoDiagramDecidesMorePredicatesThanTheLimitThenTheIndexIsBuilt() {
+        static Stream<Arguments> whenNoEvaluationPathCanBeLongerThanTheLimitThenTheIndexIsBuilt() {
             val operand = stubOperand(100L);
             return Stream.of(arguments("one formula over three predicates", List.of(conjunctionOf(1L, 2L, 3L))),
+                    arguments("a grouped comparison node above two predicates", comparisonsOf(1, 1L, 2L)),
+                    arguments("three grouped comparison nodes below each other", comparisonsOf(3)),
                     arguments("a formula that repeats its three predicates",
                             List.<BooleanFormula>of(new And(atom(1L), atom(2L), atom(3L), new Not(atom(1L)),
                                     new Or(atom(2L), atom(3L))))),

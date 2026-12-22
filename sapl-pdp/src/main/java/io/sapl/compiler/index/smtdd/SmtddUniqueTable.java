@@ -29,8 +29,8 @@ import static java.lang.System.identityHashCode;
 
 /**
  * Interns the terminal nodes and predicate nodes of an SMTDD for structural
- * sharing. Grouped comparison nodes are few and unique, so they are not
- * interned.
+ * sharing. Grouped comparison nodes are few and unique, so they are counted
+ * here and not interned.
  */
 class SmtddUniqueTable {
 
@@ -42,6 +42,8 @@ class SmtddUniqueTable {
     private final Map<PredicateNodeKey, PredicateNode> predicateNodes = new HashMap<>();
     private final BitSet                               positiveLevels = new BitSet();
     private final BitSet                               negativeLevels = new BitSet();
+
+    private int groupedComparisonNodeCount;
 
     SmtddUniqueTable() {
         terminalNodes.put(EMPTY, EMPTY);
@@ -129,8 +131,21 @@ class SmtddUniqueTable {
         }
     }
 
+    /**
+     * Counts a grouped comparison node as a node of the diagram.
+     */
+    void countGroupedComparisonNode() {
+        groupedComparisonNodeCount++;
+    }
+
+    /**
+     * Returns the number of nodes of the diagram: the terminal nodes and
+     * predicate nodes the table holds and the grouped comparison nodes it
+     * counted. It includes the nodes of intermediate results that are in no
+     * finished diagram.
+     */
     int size() {
-        return terminalNodes.size() + predicateNodes.size();
+        return terminalNodes.size() + predicateNodes.size() + groupedComparisonNodeCount;
     }
 
 }

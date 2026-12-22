@@ -43,9 +43,10 @@ import lombok.val;
  * @param minPoliciesForIndexing the number of policies from which automatic
  * indexing builds an index
  * @param maxDnfClauses the clause limit of the canonical index
- * @param maxIndexNodes the node limit of the SMTDD index
- * @param maxIndexDepth the limit on the predicates one decision diagram of
- * the SMTDD index decides
+ * @param maxIndexNodes the limit on the nodes of all kinds the SMTDD index
+ * creates while it is built
+ * @param maxIndexDepth the limit on the length of an evaluation path of the
+ * SMTDD index
  * @param maxPolicyDocuments the limit on SAPL documents in one configuration
  * @param maxTotalSizeMegabytes the limit on the total size of the SAPL
  * documents in one configuration
@@ -98,9 +99,9 @@ public record CompilerOptions(
             LinearRegex.DEFAULT_MAX_TEXT_BYTES);
 
     /**
-     * The deepest decision diagram a configuration can admit. Building, merging
-     * and walking a diagram take stack for every predicate it decides, and this
-     * depth fits the stack of a thread.
+     * The longest evaluation path a configuration can admit. Building and
+     * merging a diagram take stack for every level, and this depth fits the
+     * stack of a thread.
      */
     public static final int MAX_INDEX_DEPTH_LIMIT = 2000;
 
