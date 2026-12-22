@@ -22,6 +22,7 @@ import io.sapl.api.model.BooleanExpression.And;
 import io.sapl.api.model.BooleanExpression.Atom;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
+import io.sapl.compiler.expressions.CompilerOptions;
 import lombok.val;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -141,7 +142,8 @@ class SmtddEvaluatorTests {
     private static EvaluatorContext buildEvaluator(List<BooleanExpression> expressions) {
         val predicatesPerFormula = extractPredicates(expressions);
         val analysis             = SemanticVariableOrder.analyze(predicatesPerFormula);
-        val root                 = SmtddBuilder.build(analysis, expressions, 0);
+        val root                 = SmtddBuilder.build(analysis, expressions, 0,
+                CompilerOptions.DEFAULTS.maxIndexDepth());
         val binaryOrder          = new BinaryVariableOrder(analysis.remainingPredicates(),
                 analysis.formulasPerRemainingPredicate());
         return new EvaluatorContext(root, binaryOrder);

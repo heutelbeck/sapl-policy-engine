@@ -43,6 +43,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.pdp.Decision;
 import io.sapl.compiler.document.CompiledDocument;
+import io.sapl.compiler.expressions.CompilerOptions;
 import io.sapl.compiler.index.PolicyIndex;
 import io.sapl.compiler.index.PolicyMatches;
 import io.sapl.compiler.index.canonical.CanonicalPolicyIndex;
@@ -87,7 +88,8 @@ class IndexDifferentialTests {
     private static final List<CompiledDocument> CORPUS = buildCorpus();
     private static final NaivePolicyIndex       NAIVE  = NaivePolicyIndex.create(CORPUS);
     private static final CanonicalPolicyIndex   CANON  = CanonicalPolicyIndex.create(CORPUS);
-    private static final SmtddPolicyIndex       SMTDD  = SmtddPolicyIndex.create(CORPUS, 0);
+    private static final SmtddPolicyIndex       SMTDD  = SmtddPolicyIndex.create(CORPUS, 0,
+            CompilerOptions.DEFAULTS.maxIndexDepth());
 
     @MethodSource("subscriptions")
     @ParameterizedTest(name = "subscription {0}")
@@ -278,7 +280,9 @@ class IndexDifferentialTests {
         val expected = new Classification(applicable, failing);
         assertThat(Classification.of(NaivePolicyIndex.create(documents).matchKleene(ctx))).as("naive oracle")
                 .isEqualTo(expected);
-        assertAll(Stream.of(CanonicalPolicyIndex.create(documents), SmtddPolicyIndex.create(documents, 0))
+        assertAll(Stream
+                .of(CanonicalPolicyIndex.create(documents),
+                        SmtddPolicyIndex.create(documents, 0, CompilerOptions.DEFAULTS.maxIndexDepth()))
                 .flatMap(index -> Stream.<Executable>of(
                         () -> assertThat(Classification.of(index.matchKleene(ctx)))
                                 .as("%s matchKleene", index.getClass().getSimpleName()).isEqualTo(expected),
@@ -288,7 +292,9 @@ class IndexDifferentialTests {
 
     private static void assertComplementMatches(List<CompiledDocument> documents, EvaluationContext ctx,
             PolicyMatches oracle) {
-        assertAll(Stream.of(CanonicalPolicyIndex.create(documents), SmtddPolicyIndex.create(documents, 0))
+        assertAll(Stream
+                .of(CanonicalPolicyIndex.create(documents),
+                        SmtddPolicyIndex.create(documents, 0, CompilerOptions.DEFAULTS.maxIndexDepth()))
                 .map(index -> () -> {
                     for (val actual : List.of(index.matchKleene(ctx), collectKleeneWhile(index, ctx))) {
                         assertThat(actual).satisfies(
@@ -489,7 +495,7 @@ class IndexDifferentialTests {
         val canon = CanonicalPolicyIndex.create(documents).matchKleene(ctx);
         assertThat(matchedKleene(canon)).as("canonical true matches | %s", label).isEqualTo(matchedKleene(naive));
         assertThat(erroredKleene(canon)).as("canonical error matches | %s", label).isEqualTo(erroredKleene(naive));
-        val smtdd = SmtddPolicyIndex.create(documents, 0).matchKleene(ctx);
+        val smtdd = SmtddPolicyIndex.create(documents, 0, CompilerOptions.DEFAULTS.maxIndexDepth()).matchKleene(ctx);
         assertThat(matchedKleene(smtdd)).as("smtdd true matches | %s", label).isEqualTo(matchedKleene(naive));
         assertThat(erroredKleene(smtdd)).as("smtdd error matches | %s", label).isEqualTo(erroredKleene(naive));
     }

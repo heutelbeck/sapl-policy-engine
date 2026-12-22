@@ -31,10 +31,27 @@ public class IndexSizeLimitExceededException extends RuntimeException {
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
-    static final String ERROR_INDEX_SIZE_LIMIT = "Index node count %d exceeds limit %d.";
+    static final String ERROR_INDEX_DEPTH_LIMIT = "Index depth %d exceeds limit %d.";
+    static final String ERROR_INDEX_SIZE_LIMIT  = "Index node count %d exceeds limit %d.";
 
     public IndexSizeLimitExceededException(int actualSize, int limit) {
         super(ERROR_INDEX_SIZE_LIMIT.formatted(actualSize, limit));
+    }
+
+    private IndexSizeLimitExceededException(String message) {
+        super(message);
+    }
+
+    /**
+     * The refusal of a decision diagram that decides more predicates than
+     * allowed.
+     *
+     * @param actualDepth the number of predicates the diagram decides
+     * @param limit the largest allowed number
+     * @return the exception that refuses the diagram
+     */
+    public static IndexSizeLimitExceededException forDepth(int actualDepth, int limit) {
+        return new IndexSizeLimitExceededException(ERROR_INDEX_DEPTH_LIMIT.formatted(actualDepth, limit));
     }
 
 }

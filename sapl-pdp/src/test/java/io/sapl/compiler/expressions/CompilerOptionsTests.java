@@ -56,7 +56,7 @@ class CompilerOptionsTests {
     @DisplayName("a configuration that sets no option has the defaults")
     void whenNoOptionIsSetThenEveryOptionHasItsDefault() {
         assertThat(CompilerOptions.of((ObjectValue) json("{}"))).isEqualTo(new CompilerOptions(IndexingStrategy.AUTO,
-                true, false, 10, 10_000, 500_000, 10_000, 1024, LinearRegex.DEFAULT_MAX_PATTERN_BYTES,
+                true, false, 10, 10_000, 500_000, 1000, 10_000, 1024, LinearRegex.DEFAULT_MAX_PATTERN_BYTES,
                 LinearRegex.DEFAULT_NEST_LIMIT, LinearRegex.DEFAULT_SIZE_LIMIT_KILOBYTES,
                 LinearRegex.DEFAULT_DFA_SIZE_LIMIT_KILOBYTES, LinearRegex.DEFAULT_MAX_TEXT_BYTES));
     }
@@ -72,6 +72,7 @@ class CompilerOptionsTests {
                   "minPoliciesForIndexing": 1,
                   "maxDnfClauses": 2,
                   "maxIndexNodes": 3,
+                  "maxIndexDepth": 11,
                   "maxPolicyDocuments": 4,
                   "maxTotalSizeMegabytes": 5,
                   "regexMaxPatternBytes": 6,
@@ -83,7 +84,7 @@ class CompilerOptionsTests {
                 """);
 
         assertThat(CompilerOptions.of(configured))
-                .isEqualTo(new CompilerOptions(IndexingStrategy.SMTDD, false, true, 1, 2, 3, 4, 5, 6, 9, 7, 10, 8));
+                .isEqualTo(new CompilerOptions(IndexingStrategy.SMTDD, false, true, 1, 2, 3, 11, 4, 5, 6, 9, 7, 10, 8));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -185,6 +186,41 @@ class CompilerOptionsTests {
                     arguments("regexDfaSizeLimitKilobytes", size, "0"),
                     arguments("regexDfaSizeLimitKilobytes", size, String.valueOf(size + 1)),
                     arguments("regexDfaSizeLimitKilobytes", size, "\"large\""));
+        }
+    }
+
+    @Nested
+    @DisplayName("depth limit of the SMTDD index")
+    class IndexDepthLimitTests {
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a depth limit up to the maximum is accepted")
+        void whenDepthLimitIsInRangeThenItIsAccepted(int depthLimit) {
+            assertThat(CompilerOptions.of(options("maxIndexDepth", String.valueOf(depthLimit))).maxIndexDepth())
+                    .isEqualTo(depthLimit);
+        }
+
+        static Stream<Arguments> whenDepthLimitIsInRangeThenItIsAccepted() {
+            return Stream.of(arguments(1), arguments(CompilerOptions.DEFAULTS.maxIndexDepth()),
+                    arguments(CompilerOptions.MAX_INDEX_DEPTH_LIMIT));
+        }
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a depth limit outside the range, a fraction and a non-number are rejected")
+        void whenDepthLimitIsNotInRangeThenConfigurationIsRejected(String jsonValue) {
+            val configured = options("maxIndexDepth", jsonValue);
+
+            assertThatThrownBy(() -> CompilerOptions.of(configured)).isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(CompilerOptions.ERROR_INTEGER_OPTION_INVALID.formatted("maxIndexDepth", 1,
+                            CompilerOptions.MAX_INDEX_DEPTH_LIMIT, configured.get("maxIndexDepth")));
+        }
+
+        static Stream<Arguments> whenDepthLimitIsNotInRangeThenConfigurationIsRejected() {
+            return Stream.of(arguments("0"), arguments("-1"),
+                    arguments(String.valueOf(CompilerOptions.MAX_INDEX_DEPTH_LIMIT + 1)), arguments("1.5"),
+                    arguments("\"deep\""), arguments("null"));
         }
     }
 

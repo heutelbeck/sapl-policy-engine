@@ -105,7 +105,9 @@ class SemanticAnalysisDiagnosticTests {
 
         // The SMTDD must build for the hospital scenario without exceeding the
         // node limit.
-        assertThatCode(() -> SmtddBuilder.build(result, booleanExpressions, 0)).doesNotThrowAnyException();
+        assertThatCode(
+                () -> SmtddBuilder.build(result, booleanExpressions, 0, CompilerOptions.DEFAULTS.maxIndexDepth()))
+                .doesNotThrowAnyException();
     }
 
     static IntStream hospitalScales() {

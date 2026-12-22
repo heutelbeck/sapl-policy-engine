@@ -38,6 +38,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.compiler.document.CompiledDocument;
+import io.sapl.compiler.expressions.CompilerOptions;
 import io.sapl.compiler.index.PolicyMatches;
 import io.sapl.compiler.index.canonical.CanonicalPolicyIndex;
 import io.sapl.compiler.index.kleene.KleeneDdIndex.Matches;
@@ -100,7 +101,8 @@ class KleeneDdPolicyTests {
                 .isEqualTo(expected);
         assertThat(classify(documents, CanonicalPolicyIndex.create(documents).matchKleene(context)))
                 .as("count-and-eliminate: %s", scenario).isEqualTo(expected);
-        assertThat(classify(documents, SmtddPolicyIndex.create(documents, NODE_LIMIT).matchKleene(context)))
+        assertThat(classify(documents, SmtddPolicyIndex
+                .create(documents, NODE_LIMIT, CompilerOptions.DEFAULTS.maxIndexDepth()).matchKleene(context)))
                 .as("SMTDD: %s", scenario).isEqualTo(expected);
     }
 

@@ -44,6 +44,8 @@ import lombok.val;
  * indexing builds an index
  * @param maxDnfClauses the clause limit of the canonical index
  * @param maxIndexNodes the node limit of the SMTDD index
+ * @param maxIndexDepth the limit on the predicates one decision diagram of
+ * the SMTDD index decides
  * @param maxPolicyDocuments the limit on SAPL documents in one configuration
  * @param maxTotalSizeMegabytes the limit on the total size of the SAPL
  * documents in one configuration
@@ -65,6 +67,7 @@ public record CompilerOptions(
         int minPoliciesForIndexing,
         int maxDnfClauses,
         int maxIndexNodes,
+        int maxIndexDepth,
         int maxPolicyDocuments,
         int maxTotalSizeMegabytes,
         int regexMaxPatternBytes,
@@ -76,6 +79,7 @@ public record CompilerOptions(
     public static final String OPTION_INDEXING = "indexing";
     public static final String OPTION_LOW_LATENCY_MODE = "lowLatencyMode";
     public static final String OPTION_MAX_DNF_CLAUSES = "maxDnfClauses";
+    public static final String OPTION_MAX_INDEX_DEPTH = "maxIndexDepth";
     public static final String OPTION_MAX_INDEX_NODES = "maxIndexNodes";
     public static final String OPTION_MAX_POLICY_DOCUMENTS = "maxPolicyDocuments";
     public static final String OPTION_MAX_TOTAL_SIZE_MEGABYTES = "maxTotalSizeMegabytes";
@@ -89,9 +93,16 @@ public record CompilerOptions(
 
     /** The options of a configuration that sets none. */
     public static final CompilerOptions DEFAULTS = new CompilerOptions(IndexingStrategy.AUTO, true, false, 10, 10_000,
-            500_000, 10_000, 1024, LinearRegex.DEFAULT_MAX_PATTERN_BYTES, LinearRegex.DEFAULT_NEST_LIMIT,
+            500_000, 1000, 10_000, 1024, LinearRegex.DEFAULT_MAX_PATTERN_BYTES, LinearRegex.DEFAULT_NEST_LIMIT,
             LinearRegex.DEFAULT_SIZE_LIMIT_KILOBYTES, LinearRegex.DEFAULT_DFA_SIZE_LIMIT_KILOBYTES,
             LinearRegex.DEFAULT_MAX_TEXT_BYTES);
+
+    /**
+     * The deepest decision diagram a configuration can admit. Building, merging
+     * and walking a diagram take stack for every predicate it decides, and this
+     * depth fits the stack of a thread.
+     */
+    public static final int MAX_INDEX_DEPTH_LIMIT = 2000;
 
     /**
      * The largest size limit of a compiled regular expression and of its lazy
@@ -111,10 +122,10 @@ public record CompilerOptions(
     static final String ERROR_OPTION_UNKNOWN = "The compiler option '%s' is not known.";
 
     private static final Set<String> OPTIONS = Set.of(OPTION_INDEXING, OPTION_LOW_LATENCY_MODE, OPTION_MAX_DNF_CLAUSES,
-            OPTION_MAX_INDEX_NODES, OPTION_MAX_POLICY_DOCUMENTS, OPTION_MAX_TOTAL_SIZE_MEGABYTES,
-            OPTION_MIN_POLICIES_FOR_INDEXING, OPTION_REGEX_DFA_SIZE_LIMIT_KILOBYTES, OPTION_REGEX_MAX_PATTERN_BYTES,
-            OPTION_REGEX_MAX_TEXT_BYTES, OPTION_REGEX_NEST_LIMIT, OPTION_REGEX_SIZE_LIMIT_KILOBYTES,
-            OPTION_UNROLL_IN_OPERATOR);
+            OPTION_MAX_INDEX_DEPTH, OPTION_MAX_INDEX_NODES, OPTION_MAX_POLICY_DOCUMENTS,
+            OPTION_MAX_TOTAL_SIZE_MEGABYTES, OPTION_MIN_POLICIES_FOR_INDEXING, OPTION_REGEX_DFA_SIZE_LIMIT_KILOBYTES,
+            OPTION_REGEX_MAX_PATTERN_BYTES, OPTION_REGEX_MAX_TEXT_BYTES, OPTION_REGEX_NEST_LIMIT,
+            OPTION_REGEX_SIZE_LIMIT_KILOBYTES, OPTION_UNROLL_IN_OPERATOR);
 
     /** The strategies for indexing the policies of a configuration. */
     public enum IndexingStrategy {
@@ -144,6 +155,7 @@ public record CompilerOptions(
                 integerOption(options, OPTION_MIN_POLICIES_FOR_INDEXING, 0, DEFAULTS.minPoliciesForIndexing),
                 integerOption(options, OPTION_MAX_DNF_CLAUSES, 1, DEFAULTS.maxDnfClauses),
                 integerOption(options, OPTION_MAX_INDEX_NODES, 1, DEFAULTS.maxIndexNodes),
+                integerOption(options, OPTION_MAX_INDEX_DEPTH, 1, MAX_INDEX_DEPTH_LIMIT, DEFAULTS.maxIndexDepth),
                 integerOption(options, OPTION_MAX_POLICY_DOCUMENTS, 1, DEFAULTS.maxPolicyDocuments),
                 integerOption(options, OPTION_MAX_TOTAL_SIZE_MEGABYTES, 1, DEFAULTS.maxTotalSizeMegabytes),
                 integerOption(options, OPTION_REGEX_MAX_PATTERN_BYTES, 1, DEFAULTS.regexMaxPatternBytes),

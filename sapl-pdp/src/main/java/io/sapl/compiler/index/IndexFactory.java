@@ -52,8 +52,8 @@ public class IndexFactory {
         case NAIVE     -> NaivePolicyIndex.create(documents);
         case CANONICAL -> explicitWithNaiveFallback(() -> CanonicalPolicyIndex.create(documents, ctx.maxDnfClauses()),
                 "canonical", documents);
-        case SMTDD     -> explicitWithNaiveFallback(() -> SmtddPolicyIndex.create(documents, ctx.maxIndexNodes()),
-                "SMTDD", documents);
+        case SMTDD     -> explicitWithNaiveFallback(
+                () -> SmtddPolicyIndex.create(documents, ctx.maxIndexNodes(), ctx.maxIndexDepth()), "SMTDD", documents);
         case AUTO      -> autoSelect(documents, ctx);
         };
     }
@@ -79,9 +79,9 @@ public class IndexFactory {
             return NaivePolicyIndex.create(documents);
         }
         try {
-            return SmtddPolicyIndex.create(documents, ctx.maxIndexNodes());
+            return SmtddPolicyIndex.create(documents, ctx.maxIndexNodes(), ctx.maxIndexDepth());
         } catch (IndexSizeLimitExceededException e) {
-            log.info("The SMTDD index exceeded its node limit ({}). Falling back to the canonical index.",
+            log.info("The SMTDD index exceeded its size limit ({}). Falling back to the canonical index.",
                     e.getMessage());
         }
         try {

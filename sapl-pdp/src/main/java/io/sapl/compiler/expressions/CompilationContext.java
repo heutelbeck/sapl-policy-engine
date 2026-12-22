@@ -286,6 +286,16 @@ public class CompilationContext {
     }
 
     /**
+     * Largest number of predicates one decision diagram of the SMTDD index may
+     * decide before the build is refused.
+     *
+     * @return the depth limit of the SMTDD index
+     */
+    public int maxIndexDepth() {
+        return compilerOptions.maxIndexDepth();
+    }
+
+    /**
      * The limits for the operator {@code =~} and the patterns of enforced
      * schemas.
      *

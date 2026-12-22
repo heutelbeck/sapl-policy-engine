@@ -20,6 +20,7 @@ package io.sapl.compiler.index.smtdd;
 import io.sapl.api.model.BooleanExpression;
 import io.sapl.api.model.BooleanExpression.*;
 import io.sapl.api.model.Value;
+import io.sapl.compiler.expressions.CompilerOptions;
 import io.sapl.compiler.index.IndexSizeLimitExceededException;
 import io.sapl.compiler.index.smtdd.SmtddNode.BinaryDecision;
 import io.sapl.compiler.index.smtdd.SmtddNode.EqualityBranch;
@@ -226,8 +227,62 @@ class SmtddBuilderTests {
             val predicatesPerFormula = extractPredicates(expressions);
             val analysis             = SemanticVariableOrder.analyze(predicatesPerFormula);
 
-            assertThatThrownBy(() -> SmtddBuilder.build(analysis, expressions, 1))
+            assertThatThrownBy(() -> SmtddBuilder.build(analysis, expressions, 1, DEPTH_LIMIT))
                     .isInstanceOf(IndexSizeLimitExceededException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("depth limit")
+    class DepthLimitTests {
+
+        private static final int LIMIT = 3;
+
+        private static SmtddNode buildWithinDepth(List<BooleanExpression> expressions) {
+            val analysis = SemanticVariableOrder.analyze(extractPredicates(expressions));
+            return SmtddBuilder.build(analysis, expressions, 0, LIMIT);
+        }
+
+        private static BooleanExpression conjunctionOf(long... hashes) {
+            return new And(LongStream.of(hashes).mapToObj(SmtddBuilderTests::atom).toList());
+        }
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a diagram that decides more predicates than the limit is refused")
+        void whenADiagramDecidesMorePredicatesThanTheLimitThenItIsRefused(String name,
+                List<BooleanExpression> expressions) {
+            assertThatThrownBy(() -> buildWithinDepth(expressions)).isInstanceOf(IndexSizeLimitExceededException.class);
+        }
+
+        static Stream<Arguments> whenADiagramDecidesMorePredicatesThanTheLimitThenItIsRefused() {
+            return Stream.of(arguments("one formula over four predicates", List.of(conjunctionOf(1L, 2L, 3L, 4L))),
+                    arguments("a negated formula over four predicates",
+                            List.<BooleanExpression>of(new Not(new Or(atom(1L), atom(2L), atom(3L), atom(4L))))),
+                    arguments("two formulas that share no predicate and have four together",
+                            List.of(conjunctionOf(1L, 2L), conjunctionOf(3L, 4L))));
+        }
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a diagram that decides as many predicates as the limit is built")
+        void whenNoDiagramDecidesMorePredicatesThanTheLimitThenTheIndexIsBuilt(String name,
+                List<BooleanExpression> expressions) {
+            assertThat(buildWithinDepth(expressions)).isNotSameAs(SmtddUniqueTable.EMPTY);
+        }
+
+        static Stream<Arguments> whenNoDiagramDecidesMorePredicatesThanTheLimitThenTheIndexIsBuilt() {
+            val operand = stubOperand(100L);
+            return Stream.of(arguments("one formula over three predicates", List.of(conjunctionOf(1L, 2L, 3L))),
+                    arguments("a formula that repeats its three predicates",
+                            List.<BooleanExpression>of(new And(atom(1L), atom(2L), atom(3L), new Not(atom(1L)),
+                                    new Or(atom(2L), atom(3L))))),
+                    arguments("two formulas that share their three predicates",
+                            List.of(conjunctionOf(1L, 2L, 3L), conjunctionOf(3L, 2L))),
+                    arguments("four predicates split over the branches of an equality",
+                            List.<BooleanExpression>of(
+                                    new And(new Atom(eqPredicate(operand, Value.of("a"))), atom(1L), atom(2L)),
+                                    new And(new Atom(eqPredicate(operand, Value.of("b"))), atom(3L), atom(4L)))));
         }
     }
 
@@ -261,6 +316,8 @@ class SmtddBuilderTests {
         }
     }
 
+    private static final int DEPTH_LIMIT = CompilerOptions.DEFAULTS.maxIndexDepth();
+
     private static BooleanExpression atom(long hash) {
         return new Atom(configurablePredicate(hash));
     }
@@ -279,7 +336,7 @@ class SmtddBuilderTests {
     private static SmtddNode buildSmtdd(List<BooleanExpression> expressions) {
         val predicatesPerFormula = extractPredicates(expressions);
         val analysis             = SemanticVariableOrder.analyze(predicatesPerFormula);
-        return SmtddBuilder.build(analysis, expressions, 0);
+        return SmtddBuilder.build(analysis, expressions, 0, DEPTH_LIMIT);
     }
 
 }

@@ -19,6 +19,7 @@ package io.sapl.compiler.index.smtdd;
 
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
+import io.sapl.compiler.expressions.CompilerOptions;
 import io.sapl.compiler.index.PolicyMatches;
 import lombok.val;
 import org.junit.jupiter.api.AfterEach;
@@ -59,7 +60,8 @@ class SmtddPolicyIndexTests {
             val document  = stubDocumentWithApplicability("policy1", predicate.operator());
 
             PREDICATE_RESULTS.put(1L, predicateResult);
-            val result = SmtddPolicyIndex.create(List.of(document), 0).matchKleene(evaluationContext());
+            val result = SmtddPolicyIndex.create(List.of(document), 0, CompilerOptions.DEFAULTS.maxIndexDepth())
+                    .matchKleene(evaluationContext());
 
             if (shouldMatch) {
                 assertThat(result.trueMatches()).hasSize(1);
@@ -79,7 +81,8 @@ class SmtddPolicyIndexTests {
             val document  = stubDocumentWithApplicability("policy1", predicate.operator());
 
             PREDICATE_RESULTS.put(1L, new ErrorValue("broken"));
-            val result = SmtddPolicyIndex.create(List.of(document), 0).matchKleene(evaluationContext());
+            val result = SmtddPolicyIndex.create(List.of(document), 0, CompilerOptions.DEFAULTS.maxIndexDepth())
+                    .matchKleene(evaluationContext());
 
             assertThat(result).satisfies(r -> {
                 assertThat(r.trueMatches()).isEmpty();
@@ -90,7 +93,9 @@ class SmtddPolicyIndexTests {
         @Test
         @DisplayName("constant TRUE applicability always matches")
         void whenConstantTrueThenMatches() {
-            val result = SmtddPolicyIndex.create(List.of(stubDocument("p1")), 0).matchKleene(evaluationContext());
+            val result = SmtddPolicyIndex
+                    .create(List.of(stubDocument("p1")), 0, CompilerOptions.DEFAULTS.maxIndexDepth())
+                    .matchKleene(evaluationContext());
             assertThat(result.trueMatches()).hasSize(1);
         }
 
@@ -98,7 +103,8 @@ class SmtddPolicyIndexTests {
         @DisplayName("constant FALSE applicability never matches")
         void whenConstantFalseThenNotMatched() {
             val document = stubDocumentWithConstantApplicability("p1", Value.FALSE);
-            val result   = SmtddPolicyIndex.create(List.of(document), 0).matchKleene(evaluationContext());
+            val result   = SmtddPolicyIndex.create(List.of(document), 0, CompilerOptions.DEFAULTS.maxIndexDepth())
+                    .matchKleene(evaluationContext());
             assertThat(result.trueMatches()).isEmpty();
         }
 
@@ -106,7 +112,8 @@ class SmtddPolicyIndexTests {
         @DisplayName("constant error applicability produces error match")
         void whenConstantErrorThenErrorVote() {
             val document = stubDocumentWithConstantApplicability("p1", new ErrorValue("broken"));
-            val result   = SmtddPolicyIndex.create(List.of(document), 0).matchKleene(evaluationContext());
+            val result   = SmtddPolicyIndex.create(List.of(document), 0, CompilerOptions.DEFAULTS.maxIndexDepth())
+                    .matchKleene(evaluationContext());
             assertThat(result).satisfies(r -> {
                 assertThat(r.trueMatches()).isEmpty();
                 assertThat(r.errorMatches()).hasSize(1);
@@ -116,7 +123,8 @@ class SmtddPolicyIndexTests {
         @Test
         @DisplayName("empty index returns empty result")
         void whenEmptyThenEmptyResult() {
-            val result = SmtddPolicyIndex.create(List.of(), 0).matchKleene(evaluationContext());
+            val result = SmtddPolicyIndex.create(List.of(), 0, CompilerOptions.DEFAULTS.maxIndexDepth())
+                    .matchKleene(evaluationContext());
             assertThat(result).satisfies(r -> {
                 assertThat(r.trueMatches()).isEmpty();
                 assertThat(r.errorMatches()).isEmpty();
@@ -127,7 +135,8 @@ class SmtddPolicyIndexTests {
         @DisplayName("multiple matching documents returned")
         void whenMultipleMatchThenAllReturned() {
             val documents = List.of(stubDocument("p1"), stubDocument("p2"), stubDocument("p3"));
-            val result    = SmtddPolicyIndex.create(documents, 0).matchKleene(evaluationContext());
+            val result    = SmtddPolicyIndex.create(documents, 0, CompilerOptions.DEFAULTS.maxIndexDepth())
+                    .matchKleene(evaluationContext());
             assertThat(result.trueMatches()).hasSize(3);
         }
     }
@@ -140,7 +149,7 @@ class SmtddPolicyIndexTests {
         @DisplayName("yields all matches when consumer always continues")
         void whenAlwaysContinueThenAllMatches() {
             val documents = List.of(stubDocument("p1"), stubDocument("p2"), stubDocument("p3"));
-            val index     = SmtddPolicyIndex.create(documents, 0);
+            val index     = SmtddPolicyIndex.create(documents, 0, CompilerOptions.DEFAULTS.maxIndexDepth());
             val received  = new ArrayList<String>();
 
             index.matchKleeneWhile(evaluationContext(), step -> {
@@ -155,7 +164,7 @@ class SmtddPolicyIndexTests {
         @DisplayName("stops after consumer returns false")
         void whenConsumerStopsThenNoMoreResults() {
             val documents = List.of(stubDocument("p1"), stubDocument("p2"), stubDocument("p3"));
-            val index     = SmtddPolicyIndex.create(documents, 0);
+            val index     = SmtddPolicyIndex.create(documents, 0, CompilerOptions.DEFAULTS.maxIndexDepth());
             val callCount = new AtomicInteger(0);
 
             index.matchKleeneWhile(evaluationContext(), step -> {
@@ -171,7 +180,7 @@ class SmtddPolicyIndexTests {
         void whenErrorThenYieldedIncrementally() {
             val predicate = configurablePredicate(1L);
             val document  = stubDocumentWithApplicability("policy1", predicate.operator());
-            val index     = SmtddPolicyIndex.create(List.of(document), 0);
+            val index     = SmtddPolicyIndex.create(List.of(document), 0, CompilerOptions.DEFAULTS.maxIndexDepth());
 
             PREDICATE_RESULTS.put(1L, new ErrorValue("broken"));
             val errors = new ArrayList<PolicyMatches>();

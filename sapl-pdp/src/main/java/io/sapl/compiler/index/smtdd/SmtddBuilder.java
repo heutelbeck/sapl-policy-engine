@@ -60,10 +60,14 @@ public class SmtddBuilder {
      * remaining predicates
      * @param expressions the Boolean expressions per formula
      * @param maxIndexNodes maximum allowed nodes (0 = unlimited)
+     * @param maxIndexDepth maximum number of predicates one decision diagram
+     * decides
      * @return the root SMTDD node
-     * @throws IndexSizeLimitExceededException if the node count exceeds the limit
+     * @throws IndexSizeLimitExceededException if the node count exceeds its limit
+     * or a diagram decides more predicates than the depth limit
      */
-    public static SmtddNode build(AnalysisResult analysis, List<BooleanExpression> expressions, int maxIndexNodes) {
+    public static SmtddNode build(AnalysisResult analysis, List<BooleanExpression> expressions, int maxIndexNodes,
+            int maxIndexDepth) {
 
         val equalityGroups = analysis.equalityGroups();
         val formulaCount   = expressions.size();
@@ -75,9 +79,14 @@ public class SmtddBuilder {
         // Build per-formula binary BDDs
         log.debug("SMTDD: building {} per-formula binary BDDs ({} binary predicates)", formulaCount,
                 binaryOrder.size());
-        val formulaBdds = new SmtddNode[formulaCount];
+        val formulaBdds   = new ArrayList<SmtddNode>(formulaCount);
+        val formulaLevels = new ArrayList<BitSet>(formulaCount);
         for (var i = 0; i < formulaCount; i++) {
-            formulaBdds[i] = buildFormulaBdd(table, binaryOrder, expressions.get(i), i);
+            val levels = new BitSet();
+            collectLevels(binaryOrder, expressions.get(i), levels);
+            checkDepth(levels, maxIndexDepth);
+            formulaLevels.add(levels);
+            formulaBdds.add(buildFormulaBdd(table, binaryOrder, expressions.get(i), i));
         }
         log.debug("SMTDD: binary BDDs built ({} nodes in table)", table.size());
 
@@ -85,24 +94,32 @@ public class SmtddBuilder {
         val allFormulas = new BitSet(formulaCount);
         allFormulas.set(0, formulaCount);
 
-        val root = buildEqualityLevels(equalityGroups, 0, allFormulas, formulaBdds, table, maxIndexNodes);
+        val diagrams = new FormulaDiagrams(formulaBdds, formulaLevels, table);
+        val root     = buildEqualityLevels(equalityGroups, 0, allFormulas, diagrams, maxIndexNodes, maxIndexDepth);
 
         log.debug("SMTDD: construction complete ({} nodes in table)", table.size());
         return root;
     }
 
+    /**
+     * The binary diagram of each formula, the levels of the predicates each
+     * formula decides, and the table their nodes come from.
+     */
+    private record FormulaDiagrams(List<SmtddNode> formulaBdds, List<BitSet> formulaLevels, SmtddUniqueTable table) {}
+
     private static SmtddNode buildEqualityLevels(List<EqualityGroup> groups, int groupIndex, BitSet formulasInBucket,
-            SmtddNode[] formulaBdds, SmtddUniqueTable table, int maxIndexNodes) {
+            FormulaDiagrams diagrams, int maxIndexNodes, int maxIndexDepth) {
 
         if (groupIndex >= groups.size()) {
-            return mergeBucket(formulasInBucket, formulaBdds, table, maxIndexNodes);
+            return mergeBucket(formulasInBucket, diagrams, maxIndexNodes, maxIndexDepth);
         }
 
         val group     = groups.get(groupIndex);
         val compacted = group.compact(formulasInBucket);
 
         if (compacted.doesNotSplit(formulasInBucket)) {
-            return buildEqualityLevels(groups, groupIndex + 1, formulasInBucket, formulaBdds, table, maxIndexNodes);
+            return buildEqualityLevels(groups, groupIndex + 1, formulasInBucket, diagrams, maxIndexNodes,
+                    maxIndexDepth);
         }
 
         log.debug("SMTDD: equality branch (group {}/{}): {} branches", groupIndex + 1, groups.size(),
@@ -110,39 +127,72 @@ public class SmtddBuilder {
 
         val branches = new HashMap<Value, SmtddNode>();
         for (val entry : compacted.branchFormulas().entrySet()) {
-            branches.put(entry.getKey(),
-                    buildEqualityLevels(groups, groupIndex + 1, entry.getValue(), formulaBdds, table, maxIndexNodes));
+            branches.put(entry.getKey(), buildEqualityLevels(groups, groupIndex + 1, entry.getValue(), diagrams,
+                    maxIndexNodes, maxIndexDepth));
         }
 
-        val defaultChild = buildEqualityLevels(groups, groupIndex + 1, compacted.defaultFormulas(), formulaBdds, table,
-                maxIndexNodes);
+        val defaultChild = buildEqualityLevels(groups, groupIndex + 1, compacted.defaultFormulas(), diagrams,
+                maxIndexNodes, maxIndexDepth);
 
         return new EqualityBranch(group.getSharedOperand(), branches, defaultChild, defaultChild,
                 compacted.affectedFormulas(), compacted.keyFormulas());
     }
 
-    private static SmtddNode mergeBucket(BitSet formulasInBucket, SmtddNode[] formulaBdds, SmtddUniqueTable table,
-            int maxIndexNodes) {
+    private static SmtddNode mergeBucket(BitSet formulasInBucket, FormulaDiagrams diagrams, int maxIndexNodes,
+            int maxIndexDepth) {
         if (formulasInBucket.isEmpty()) {
             return SmtddUniqueTable.EMPTY;
         }
 
         log.debug("SMTDD: merging bucket with {} formulas", formulasInBucket.cardinality());
 
+        val levels = new BitSet();
+        for (var formulaIndex = formulasInBucket.nextSetBit(0); formulaIndex >= 0; formulaIndex = formulasInBucket
+                .nextSetBit(formulaIndex + 1)) {
+            levels.or(diagrams.formulaLevels().get(formulaIndex));
+        }
+        checkDepth(levels, maxIndexDepth);
+
+        val       table  = diagrams.table();
         val       cache  = new IdentityHashMap<SmtddNode, IdentityHashMap<SmtddNode, SmtddNode>>();
         SmtddNode merged = null;
         for (var formulaIndex = formulasInBucket.nextSetBit(0); formulaIndex >= 0; formulaIndex = formulasInBucket
                 .nextSetBit(formulaIndex + 1)) {
             if (merged == null) {
-                merged = formulaBdds[formulaIndex];
+                merged = diagrams.formulaBdds().get(formulaIndex);
             } else {
-                merged = merge(table, merged, formulaBdds[formulaIndex], cache);
+                merged = merge(table, merged, diagrams.formulaBdds().get(formulaIndex), cache);
                 if (maxIndexNodes > 0 && table.size() > maxIndexNodes) {
                     throw new IndexSizeLimitExceededException(table.size(), maxIndexNodes);
                 }
             }
         }
         return merged;
+    }
+
+    // A diagram decides each of its predicates at most once on a path, so it is at most as
+    // deep as its formulas have predicates. Building, merging and walking it take stack for
+    // every level.
+    private static void checkDepth(BitSet levels, int maxIndexDepth) {
+        val depth = levels.cardinality();
+        if (depth > maxIndexDepth) {
+            throw IndexSizeLimitExceededException.forDepth(depth, maxIndexDepth);
+        }
+    }
+
+    private static void collectLevels(BinaryVariableOrder order, BooleanExpression expression, BitSet levels) {
+        switch (expression) {
+        case Constant ignored    -> { /* decides no predicate */ }
+        case Atom(var predicate) -> {
+            val level = order.levelOf(predicate);
+            if (level >= 0) {
+                levels.set(level);
+            }
+        }
+        case Not(var operand)    -> collectLevels(order, operand, levels);
+        case Or(var operands)    -> operands.forEach(operand -> collectLevels(order, operand, levels));
+        case And(var operands)   -> operands.forEach(operand -> collectLevels(order, operand, levels));
+        }
     }
 
     private static SmtddNode merge(SmtddUniqueTable table, SmtddNode left, SmtddNode right,

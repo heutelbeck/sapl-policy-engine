@@ -62,11 +62,13 @@ public class SmtddPolicyIndex implements PolicyIndex {
      *
      * @param documents the compiled documents to index
      * @param maxIndexNodes maximum allowed nodes (0 = unlimited)
+     * @param maxIndexDepth maximum number of predicates one decision diagram
+     * decides
      * @return an SMTDD policy index
-     * @throws io.sapl.compiler.index.IndexSizeLimitExceededException if node limit
-     * exceeded
+     * @throws io.sapl.compiler.index.IndexSizeLimitExceededException if the node
+     * limit or the depth limit is exceeded
      */
-    public static SmtddPolicyIndex create(List<CompiledDocument> documents, int maxIndexNodes) {
+    public static SmtddPolicyIndex create(List<CompiledDocument> documents, int maxIndexNodes, int maxIndexDepth) {
         log.debug("SMTDD index: partitioning {} documents", documents.size());
         // Predetermined results due to constant applicability
         val alwaysApplicable   = new ArrayList<CompiledDocument>();
@@ -122,7 +124,7 @@ public class SmtddPolicyIndex implements PolicyIndex {
         val analysis = SemanticVariableOrder.analyze(formulaPredicates, nonGroupablePredicates);
         log.debug("SMTDD index analysis:\n{}", analysis.toAnalysisReport());
 
-        val root        = SmtddBuilder.build(analysis, formulas, maxIndexNodes);
+        val root        = SmtddBuilder.build(analysis, formulas, maxIndexNodes, maxIndexDepth);
         val binaryOrder = new BinaryVariableOrder(analysis.remainingPredicates(),
                 analysis.formulasPerRemainingPredicate());
 
