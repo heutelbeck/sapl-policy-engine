@@ -25,6 +25,8 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
 
+import static java.lang.System.identityHashCode;
+
 /**
  * Interns SMTDD Terminal and BinaryDecision nodes for structural sharing.
  * EqualityBranch nodes are few and unique, so they are not interned.
@@ -35,10 +37,10 @@ class SmtddUniqueTable {
 
     static final Terminal EMPTY = new Terminal(EMPTY_BITSET);
 
-    private final Map<Terminal, Terminal>             terminals      = new HashMap<>();
-    private final Map<BinaryDecision, BinaryDecision> decisions      = new HashMap<>();
-    private final BitSet                              positiveLevels = new BitSet();
-    private final BitSet                              negativeLevels = new BitSet();
+    private final Map<Terminal, Terminal>          terminals      = new HashMap<>();
+    private final Map<DecisionKey, BinaryDecision> decisions      = new HashMap<>();
+    private final BitSet                           positiveLevels = new BitSet();
+    private final BitSet                           negativeLevels = new BitSet();
 
     SmtddUniqueTable() {
         terminals.put(EMPTY, EMPTY);
@@ -99,8 +101,31 @@ class SmtddUniqueTable {
                 && !(positiveLevels.get(level) && negativeLevels.get(level))) {
             return trueChild;
         }
-        val candidate = new BinaryDecision(level, trueChild, falseChild, errorChild);
-        return decisions.computeIfAbsent(candidate, k -> k);
+        return decisions.computeIfAbsent(new DecisionKey(level, trueChild, falseChild, errorChild),
+                key -> new BinaryDecision(level, trueChild, falseChild, errorChild));
+    }
+
+    /**
+     * A decision by its level and the identity of its children. The children come
+     * from this table, so equal children are the same node. Comparing them by
+     * identity keeps a lookup from walking the whole diagram below them.
+     */
+    private record DecisionKey(int level, SmtddNode trueChild, SmtddNode falseChild, SmtddNode errorChild) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof DecisionKey(var otherLevel, var otherTrue, var otherFalse, var otherError)
+                    && level == otherLevel && trueChild == otherTrue && falseChild == otherFalse
+                    && errorChild == otherError;
+        }
+
+        @Override
+        public int hashCode() {
+            var hash = level;
+            hash = 31 * hash + identityHashCode(trueChild);
+            hash = 31 * hash + identityHashCode(falseChild);
+            return 31 * hash + identityHashCode(errorChild);
+        }
     }
 
     int size() {

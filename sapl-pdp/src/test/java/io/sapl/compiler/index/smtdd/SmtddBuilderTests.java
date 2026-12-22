@@ -28,13 +28,25 @@ import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.LongStream;
+import java.util.stream.Stream;
 
 import static io.sapl.compiler.index.IndexTestFixtures.configurablePredicate;
 import static io.sapl.compiler.index.smtdd.SmtddTestFixtures.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("SmtddBuilder: diagram construction")
 class SmtddBuilderTests {
@@ -217,6 +229,51 @@ class SmtddBuilderTests {
             assertThatThrownBy(() -> SmtddBuilder.build(analysis, expressions, 1))
                     .isInstanceOf(IndexSizeLimitExceededException.class);
         }
+    }
+
+    @Nested
+    @DisplayName("formulas over many predicates")
+    class WideFormulaTests {
+
+        private static final int WIDTH = 64;
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a formula over many predicates gets one decision per predicate")
+        void whenAFormulaCombinesManyPredicatesThenTheDiagramHasOneDecisionPerPredicate(String name,
+                BooleanExpression formula) {
+            val root = assertTimeoutPreemptively(Duration.ofSeconds(20), () -> buildSmtdd(List.of(formula)));
+
+            assertThat(decisionsBelow(root)).hasSize(WIDTH);
+        }
+
+        static Stream<Arguments> whenAFormulaCombinesManyPredicatesThenTheDiagramHasOneDecisionPerPredicate() {
+            val rising  = LongStream.rangeClosed(1, WIDTH).mapToObj(SmtddBuilderTests::atom).toList();
+            val falling = rising.reversed();
+            return Stream.of(arguments("alternatives in the order of their levels", new Or(rising)),
+                    arguments("alternatives against the order of their levels", new Or(falling)),
+                    arguments("conditions in the order of their levels", new And(rising)),
+                    arguments("conditions against the order of their levels", new And(falling)),
+                    arguments("a negated conjunction in the order of its levels", new Not(new And(rising))),
+                    arguments("a negated conjunction against the order of its levels", new Not(new And(falling))),
+                    arguments("a negated disjunction in the order of its levels", new Not(new Or(rising))),
+                    arguments("a negated disjunction against the order of its levels", new Not(new Or(falling))));
+        }
+    }
+
+    private static BooleanExpression atom(long hash) {
+        return new Atom(configurablePredicate(hash));
+    }
+
+    private static Set<BinaryDecision> decisionsBelow(SmtddNode root) {
+        val decisions = Collections.<BinaryDecision>newSetFromMap(new IdentityHashMap<>());
+        val pending   = new ArrayDeque<SmtddNode>(List.of(root));
+        while (!pending.isEmpty()) {
+            if (pending.pop() instanceof BinaryDecision decision && decisions.add(decision)) {
+                pending.addAll(List.of(decision.trueChild(), decision.falseChild(), decision.errorChild()));
+            }
+        }
+        return decisions;
     }
 
     private static SmtddNode buildSmtdd(List<BooleanExpression> expressions) {

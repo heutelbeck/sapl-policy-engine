@@ -27,6 +27,7 @@ import io.sapl.compiler.index.smtdd.SmtddNode.*;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 
 import java.util.*;
 
@@ -259,6 +260,14 @@ public class SmtddBuilder {
     }
 
     private static SmtddNode or(SmtddUniqueTable table, SmtddNode left, SmtddNode right) {
+        return or(table, left, right, new IdentityHashMap<>());
+    }
+
+    // Both operands share subdiagrams, for example where the false and the error child of a
+    // decision are the same node. The cache answers a pair that was already combined, so the
+    // work grows with the number of distinct pairs and not with the number of paths.
+    private static SmtddNode or(SmtddUniqueTable table, SmtddNode left, SmtddNode right,
+            Map<SmtddNode, IdentityHashMap<SmtddNode, SmtddNode>> cache) {
         if (left == right) {
             return left;
         }
@@ -274,17 +283,29 @@ public class SmtddBuilder {
         if (right instanceof Terminal t && !t.isEmpty()) {
             return right;
         }
+        val cached = cachedResult(cache, left, right);
+        if (cached != null) {
+            return cached;
+        }
 
         val topLevel      = Math.min(levelOf(left), levelOf(right));
         val leftChildren  = childrenAt(left, topLevel);
         val rightChildren = childrenAt(right, topLevel);
 
-        return table.binaryDecision(topLevel, or(table, leftChildren[TRUE_CHILD], rightChildren[TRUE_CHILD]),
-                or(table, leftChildren[FALSE_CHILD], rightChildren[FALSE_CHILD]),
-                or(table, leftChildren[ERROR_CHILD], rightChildren[ERROR_CHILD]));
+        val result = table.binaryDecision(topLevel,
+                or(table, leftChildren[TRUE_CHILD], rightChildren[TRUE_CHILD], cache),
+                or(table, leftChildren[FALSE_CHILD], rightChildren[FALSE_CHILD], cache),
+                or(table, leftChildren[ERROR_CHILD], rightChildren[ERROR_CHILD], cache));
+        cache.computeIfAbsent(left, k -> new IdentityHashMap<>()).put(right, result);
+        return result;
     }
 
     private static SmtddNode and(SmtddUniqueTable table, SmtddNode left, SmtddNode right) {
+        return and(table, left, right, new IdentityHashMap<>());
+    }
+
+    private static SmtddNode and(SmtddUniqueTable table, SmtddNode left, SmtddNode right,
+            Map<SmtddNode, IdentityHashMap<SmtddNode, SmtddNode>> cache) {
         if (left == right) {
             return left;
         }
@@ -297,14 +318,27 @@ public class SmtddBuilder {
         if (right instanceof Terminal t && !t.isEmpty()) {
             return left;
         }
+        val cached = cachedResult(cache, left, right);
+        if (cached != null) {
+            return cached;
+        }
 
         val topLevel      = Math.min(levelOf(left), levelOf(right));
         val leftChildren  = childrenAt(left, topLevel);
         val rightChildren = childrenAt(right, topLevel);
 
-        return table.binaryDecision(topLevel, and(table, leftChildren[TRUE_CHILD], rightChildren[TRUE_CHILD]),
-                and(table, leftChildren[FALSE_CHILD], rightChildren[FALSE_CHILD]),
-                and(table, leftChildren[ERROR_CHILD], rightChildren[ERROR_CHILD]));
+        val result = table.binaryDecision(topLevel,
+                and(table, leftChildren[TRUE_CHILD], rightChildren[TRUE_CHILD], cache),
+                and(table, leftChildren[FALSE_CHILD], rightChildren[FALSE_CHILD], cache),
+                and(table, leftChildren[ERROR_CHILD], rightChildren[ERROR_CHILD], cache));
+        cache.computeIfAbsent(left, k -> new IdentityHashMap<>()).put(right, result);
+        return result;
+    }
+
+    private static @Nullable SmtddNode cachedResult(Map<SmtddNode, IdentityHashMap<SmtddNode, SmtddNode>> cache,
+            SmtddNode left, SmtddNode right) {
+        val resultsOfLeft = cache.get(left);
+        return resultsOfLeft == null ? null : resultsOfLeft.get(right);
     }
 
     private static BinaryVariableOrder buildBinaryVariableOrder(AnalysisResult analysis) {
