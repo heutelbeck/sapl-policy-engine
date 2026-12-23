@@ -55,7 +55,7 @@ public final class EvaluationOrder {
             Map<IndexPredicate, List<Integer>> formulasPerPredicate) {
         this.groups                            = groups;
         this.predicates                        = predicates;
-        this.predicateToLevel                  = new HashMap<>(predicates.size());
+        this.predicateToLevel                  = HashMap.newHashMap(predicates.size());
         this.errorFallbackFormulasPerPredicate = new BitSet[predicates.size()];
 
         for (var i = 0; i < predicates.size(); i++) {

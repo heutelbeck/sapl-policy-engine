@@ -21,6 +21,7 @@ import io.sapl.api.model.*;
 import io.sapl.compiler.expressions.BinaryOperationCompiler.BinaryPureValue;
 import io.sapl.compiler.expressions.BinaryOperationCompiler.BinaryValuePure;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 
 import java.util.*;
 
@@ -116,10 +117,10 @@ public record PredicateGrouping(
                     .append(group.constantCount()).append(" distinct constants\n");
         }
         report.append(REPORT_UNGROUPED).append(ungroupedPredicates.size()).append('\n');
-        for (val pred : ungroupedPredicates) {
-            val count     = formulasPerUngroupedPredicate.get(pred).size();
-            val innerType = pred.operator().getClass().getSimpleName();
-            report.append("  predicate hash=").append(pred.semanticHash()).append(" -> ").append(count)
+        for (val predicate : ungroupedPredicates) {
+            val count     = formulasPerUngroupedPredicate.get(predicate).size();
+            val innerType = predicate.operator().getClass().getSimpleName();
+            report.append("  predicate hash=").append(predicate.semanticHash()).append(" -> ").append(count)
                     .append(" formulas (").append(innerType).append(")\n");
         }
         return report.toString();
@@ -178,12 +179,10 @@ public record PredicateGrouping(
 
     private static boolean classifyBinaryValuePure(BinaryValuePure op, PureOperator pureOperand, Value constant,
             IndexPredicate predicate, int formulaIndex, Map<Long, ConstantComparisonGroup> groupsByOperandHash) {
-        // Note: for ValuePure, pureOperand=rp and constant=lv (swapped from source
-        // order)
-        // IN: constant IN pureOperator means collection is dynamic, so it is not
-        // groupable.
-        // HAS_ONE: constant has pureOperator means "is pureOp's result a key of
-        // constant?", so it is groupable.
+        // The constant is the left operand and the pure operand the right one. With in,
+        // the constant is the element and the collection is only known at evaluation
+        // time, so the predicate is not grouped. With has, the value of the pure operand
+        // is looked up among the keys of the constant, so the predicate is grouped.
         return switch (op.opType()) {
         case EQ      -> addSingleConstant(pureOperand, constant, false, predicate, formulaIndex, groupsByOperandHash);
         case NE      -> addSingleConstant(pureOperand, constant, true, predicate, formulaIndex, groupsByOperandHash);
@@ -194,9 +193,8 @@ public record PredicateGrouping(
 
     private static boolean addSingleConstant(PureOperator pureOperand, Value constant, boolean negated,
             IndexPredicate predicate, int formulaIndex, Map<Long, ConstantComparisonGroup> groupsByOperandHash) {
-        val group = groupsByOperandHash.computeIfAbsent(pureOperand.semanticHash(),
-                k -> new ConstantComparisonGroup(pureOperand));
-        if (!group.getOperand().semanticEquals(pureOperand)) {
+        val group = groupOf(pureOperand, groupsByOperandHash);
+        if (group == null) {
             return false;
         }
         if (negated) {
@@ -212,11 +210,8 @@ public record PredicateGrouping(
         if (!(container instanceof ObjectValue object) || object.keySet().isEmpty()) {
             return false;
         }
-        // CONST has PureOp: the operator evaluates to a key, check against constant's
-        // keys
-        val group = groupsByOperandHash.computeIfAbsent(pureOperand.semanticHash(),
-                k -> new ConstantComparisonGroup(pureOperand));
-        if (!group.getOperand().semanticEquals(pureOperand)) {
+        val group = groupOf(pureOperand, groupsByOperandHash);
+        if (group == null) {
             return false;
         }
         group.addKeys(object.keySet(), formulaIndex, predicate);
@@ -229,9 +224,8 @@ public record PredicateGrouping(
             if (array.isEmpty()) {
                 return false;
             }
-            val group = groupsByOperandHash.computeIfAbsent(pureOperand.semanticHash(),
-                    k -> new ConstantComparisonGroup(pureOperand));
-            if (!group.getOperand().semanticEquals(pureOperand)) {
+            val group = groupOf(pureOperand, groupsByOperandHash);
+            if (group == null) {
                 return false;
             }
             for (var i = 0; i < array.size(); i++) {
@@ -243,9 +237,8 @@ public record PredicateGrouping(
             if (object.values().isEmpty()) {
                 return false;
             }
-            val group = groupsByOperandHash.computeIfAbsent(pureOperand.semanticHash(),
-                    k -> new ConstantComparisonGroup(pureOperand));
-            if (!group.getOperand().semanticEquals(pureOperand)) {
+            val group = groupOf(pureOperand, groupsByOperandHash);
+            if (group == null) {
                 return false;
             }
             for (val value : object.values()) {
@@ -254,6 +247,18 @@ public record PredicateGrouping(
             return true;
         }
         return false;
+    }
+
+    // The group of the operand. Null if another operand with the same semantic hash
+    // already holds the group.
+    private static @Nullable ConstantComparisonGroup groupOf(PureOperator pureOperand,
+            Map<Long, ConstantComparisonGroup> groupsByOperandHash) {
+        val group = groupsByOperandHash.computeIfAbsent(pureOperand.semanticHash(),
+                k -> new ConstantComparisonGroup(pureOperand));
+        if (!group.getOperand().semanticEquals(pureOperand)) {
+            return null;
+        }
+        return group;
     }
 
 }

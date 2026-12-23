@@ -77,12 +77,12 @@ class IndexFactoryTests {
     @DisplayName("an applicability over more predicates than the depth limit is indexed by the next strategy")
     void whenApplicabilityDecidesMorePredicatesThanDepthLimitThenNextStrategyIndexes(String strategy,
             Class<?> expectedType) {
-        val docs = List.of(documentWithApplicability("p1", andOfOrs(2)));
-        val ctx  = SaplTesting.compilationContext();
+        val documents = List.of(documentWithApplicability("p1", andOfOrs(2)));
+        val ctx       = SaplTesting.compilationContext();
         ctx.setCompilerOptions(CompilerOptions.of(ObjectValue.builder().put("indexing", Value.of(strategy))
                 .put("maxIndexDepth", Value.of(2)).put("minPoliciesForIndexing", Value.of(0)).build()));
 
-        val index = IndexFactory.createIndex(docs, ctx);
+        val index = IndexFactory.createIndex(documents, ctx);
 
         assertThat(index).isInstanceOf(expectedType);
     }

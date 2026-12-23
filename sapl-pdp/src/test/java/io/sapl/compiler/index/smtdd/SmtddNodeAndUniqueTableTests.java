@@ -18,8 +18,8 @@
 package io.sapl.compiler.index.smtdd;
 
 import io.sapl.api.model.Value;
-import io.sapl.compiler.index.smtdd.SmtddNode.PredicateNode;
 import io.sapl.compiler.index.smtdd.SmtddNode.GroupedComparisonNode;
+import io.sapl.compiler.index.smtdd.SmtddNode.PredicateNode;
 import io.sapl.compiler.index.smtdd.SmtddNode.TerminalNode;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
@@ -176,11 +176,11 @@ class SmtddNodeAndUniqueTableTests {
         void whenNonEmptyDefaultChildThenRendersDefaultLabel() {
             val table            = new SmtddUniqueTable();
             val matchedA         = table.terminalNode(bitsetOf(0));
-            val matchedDef       = table.terminalNode(bitsetOf(2));
+            val matchedDefault   = table.terminalNode(bitsetOf(2));
             val constantChildren = new HashMap<Value, SmtddNode>();
             constantChildren.put(Value.of("x"), matchedA);
             constantChildren.put(Value.of("y"), SmtddUniqueTable.EMPTY);
-            val node = new GroupedComparisonNode(0, stubOperand(42L), constantChildren, matchedDef, matchedDef,
+            val node = new GroupedComparisonNode(0, stubOperand(42L), constantChildren, matchedDefault, matchedDefault,
                     bitsetOf(0), bitsetOf());
             assertThat(node.toTree()).contains("default:");
         }

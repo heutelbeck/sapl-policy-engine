@@ -168,16 +168,18 @@ public class SmtddBuilder {
         private final int                   level;
         private final PureOperator          operand;
         private final CandidatesPerChild    candidatesPerChild;
-        private final Deque<PendingChild>   remainingChildren = new ArrayDeque<>();
-        private final Map<Value, SmtddNode> constantChildren  = new HashMap<>();
-        private SmtddNode                   defaultChild      = SmtddUniqueTable.EMPTY;
-        private SmtddNode                   errorChild        = SmtddUniqueTable.EMPTY;
+        private final Deque<PendingChild>   remainingChildren;
+        private final Map<Value, SmtddNode> constantChildren = new HashMap<>();
+        private SmtddNode                   defaultChild     = SmtddUniqueTable.EMPTY;
+        private SmtddNode                   errorChild       = SmtddUniqueTable.EMPTY;
         private PendingChild                awaitedChild;
 
         OpenGroupedComparisonNode(int level, PureOperator operand, CandidatesPerChild candidatesPerChild) {
             this.level              = level;
             this.operand            = operand;
             this.candidatesPerChild = candidatesPerChild;
+            // One child per constant, the default child and possibly the error child.
+            this.remainingChildren = new ArrayDeque<>(candidatesPerChild.constantChildCandidates().size() + 2);
             for (val entry : candidatesPerChild.constantChildCandidates().entrySet()) {
                 remainingChildren
                         .add(new PendingChild(entry.getValue(), child -> constantChildren.put(entry.getKey(), child)));
@@ -294,12 +296,9 @@ public class SmtddBuilder {
             return left;
         }
 
-        val innerMap = cache.get(left);
-        if (innerMap != null) {
-            val cached = innerMap.get(right);
-            if (cached != null) {
-                return cached;
-            }
+        val cached = cachedResult(cache, left, right);
+        if (cached != null) {
+            return cached;
         }
 
         val result = computeMerge(table, left, right, cache);

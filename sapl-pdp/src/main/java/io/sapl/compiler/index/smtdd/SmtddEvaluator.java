@@ -23,8 +23,8 @@ import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
-import io.sapl.compiler.index.smtdd.SmtddNode.PredicateNode;
 import io.sapl.compiler.index.smtdd.SmtddNode.GroupedComparisonNode;
+import io.sapl.compiler.index.smtdd.SmtddNode.PredicateNode;
 import io.sapl.compiler.index.smtdd.SmtddNode.TerminalNode;
 import lombok.experimental.UtilityClass;
 import lombok.val;
@@ -52,10 +52,6 @@ class SmtddEvaluator {
      * @param firstError the first ErrorValue encountered, or null
      */
     record EvaluationResult(BitSet matchedFormulas, BitSet fallbackFormulas, ErrorValue firstError) {}
-
-    private static ErrorValue firstEncountered(ErrorValue previous, ErrorValue current) {
-        return previous != null ? previous : current;
-    }
 
     /**
      * Evaluates the SMTDD against the given context.
@@ -110,6 +106,10 @@ class SmtddEvaluator {
         val matchedFormulas = (BitSet) matchedByTerminal.clone();
         matchedFormulas.andNot(fallbackFormulas);
         return new EvaluationResult(matchedFormulas, fallbackFormulas, firstError);
+    }
+
+    private static ErrorValue firstEncountered(ErrorValue previous, ErrorValue current) {
+        return previous != null ? previous : current;
     }
 
     private static void collectInvalidKeyFallback(Value value, BitSet invalidKeyFallbackFormulas,

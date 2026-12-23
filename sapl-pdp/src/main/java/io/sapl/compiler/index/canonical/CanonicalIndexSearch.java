@@ -20,7 +20,6 @@ package io.sapl.compiler.index.canonical;
 import io.sapl.api.model.BooleanValue;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.compiler.document.CompiledDocument;
-import io.sapl.compiler.index.DirectEvaluation;
 import io.sapl.compiler.index.PolicyMatches;
 import lombok.experimental.UtilityClass;
 import lombok.val;
@@ -30,6 +29,8 @@ import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
 import java.util.function.Predicate;
+
+import static io.sapl.compiler.index.DirectEvaluation.evaluateDirectly;
 
 /**
  * Implements the count-and-eliminate search algorithm (Algorithm 1) from the
@@ -273,7 +274,7 @@ class CanonicalIndexSearch {
         }
         val trueMatches  = new ArrayList<CompiledDocument>();
         val errorMatches = new ArrayList<PolicyMatches.ErrorMatch>();
-        DirectEvaluation.evaluateDirectly(fallbackDocuments, ctx, trueMatches, errorMatches);
+        evaluateDirectly(fallbackDocuments, ctx, trueMatches, errorMatches);
         for (val errorMatch : errorMatches) {
             if (!shouldContinue.test(new PolicyMatches(List.of(), List.of(errorMatch)))) {
                 return;
@@ -347,7 +348,7 @@ class CanonicalIndexSearch {
             trueMatches.addAll(data.formulaDocuments().get(f));
         }
         val errorMatches = new ArrayList<PolicyMatches.ErrorMatch>();
-        DirectEvaluation.evaluateDirectly(fallbackDocuments(fallbackFormulas, data), ctx, trueMatches, errorMatches);
+        evaluateDirectly(fallbackDocuments(fallbackFormulas, data), ctx, trueMatches, errorMatches);
         return new PolicyMatches(trueMatches, errorMatches);
     }
 

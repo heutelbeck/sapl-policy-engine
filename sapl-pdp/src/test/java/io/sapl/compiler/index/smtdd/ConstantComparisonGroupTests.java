@@ -23,11 +23,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-import java.util.BitSet;
-
 import static io.sapl.compiler.index.IndexTestFixtures.predicate;
+import static io.sapl.compiler.index.smtdd.SmtddTestFixtures.bitsetOf;
 import static io.sapl.compiler.index.smtdd.SmtddTestFixtures.stubOperand;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 
 @DisplayName("ConstantComparisonGroup")
 class ConstantComparisonGroupTests {
@@ -46,26 +46,18 @@ class ConstantComparisonGroupTests {
             group.addExcluded(Value.of("x"), 0, predicate(1L));
             group.addExcluded(Value.of("y"), 1, predicate(2L));
 
-            val candidateFormulas = new BitSet();
-            candidateFormulas.set(0);
-            candidateFormulas.set(1);
-            val result = group.candidatesPerChild(candidateFormulas);
+            val candidateFormulas = bitsetOf(0, 1);
+            val result            = group.candidatesPerChild(candidateFormulas);
 
             // Child "x": f0 is no candidate formula (!= x is false when the value is x),
-            // f1 is a candidate formula (!= y is true when the value is x)
-            assertThat(result.constantChildCandidates()).containsKey(Value.of("x"));
-            assertThat(result.constantChildCandidates().get(Value.of("x")).get(0)).isFalse();
-            assertThat(result.constantChildCandidates().get(Value.of("x")).get(1)).isTrue();
-
-            // Child "y": f1 is no candidate formula, f0 is a candidate formula
-            assertThat(result.constantChildCandidates()).containsKey(Value.of("y"));
-            assertThat(result.constantChildCandidates().get(Value.of("y")).get(0)).isTrue();
-            assertThat(result.constantChildCandidates().get(Value.of("y")).get(1)).isFalse();
-
-            // Default child: both formulas are candidate formulas (a value that is no
-            // constant is != x and != y)
-            assertThat(result.defaultChildCandidates().get(0)).isTrue();
-            assertThat(result.defaultChildCandidates().get(1)).isTrue();
+            // f1 is a candidate formula (!= y is true when the value is x). Child "y":
+            // f1 is no candidate formula, f0 is a candidate formula. Default child: both
+            // formulas are candidate formulas (a value that is no constant is != x and
+            // != y).
+            assertThat(result).satisfies(
+                    r -> assertThat(r.constantChildCandidates()).containsOnly(entry(Value.of("x"), bitsetOf(1)),
+                            entry(Value.of("y"), bitsetOf(0))),
+                    r -> assertThat(r.defaultChildCandidates()).isEqualTo(bitsetOf(0, 1)));
         }
 
         @Test
@@ -76,19 +68,15 @@ class ConstantComparisonGroupTests {
             group.addRequired(Value.of("a"), 0, predicate(1L));
             group.addExcluded(Value.of("a"), 1, predicate(2L));
 
-            val candidateFormulas = new BitSet();
-            candidateFormulas.set(0);
-            candidateFormulas.set(1);
-            val result = group.candidatesPerChild(candidateFormulas);
+            val candidateFormulas = bitsetOf(0, 1);
+            val result            = group.candidatesPerChild(candidateFormulas);
 
-            // Child "a": f0 is a candidate formula (== a), f1 is none (!= a is false)
-            assertThat(result.constantChildCandidates().get(Value.of("a")).get(0)).isTrue();
-            assertThat(result.constantChildCandidates().get(Value.of("a")).get(1)).isFalse();
-
+            // Child "a": f0 is a candidate formula (== a), f1 is none (!= a is false).
             // Default child: f0 is no candidate formula (not == a), f1 is one (!= a holds
-            // for a value that is no constant)
-            assertThat(result.defaultChildCandidates().get(0)).isFalse();
-            assertThat(result.defaultChildCandidates().get(1)).isTrue();
+            // for a value that is no constant).
+            assertThat(result).satisfies(
+                    r -> assertThat(r.constantChildCandidates()).containsEntry(Value.of("a"), bitsetOf(0)),
+                    r -> assertThat(r.defaultChildCandidates()).isEqualTo(bitsetOf(1)));
         }
 
         @Test
@@ -101,13 +89,10 @@ class ConstantComparisonGroupTests {
             group.addRequired(Value.of("a"), 0, predicate(1L));
             group.addExcluded(Value.of("b"), 1, predicate(2L));
 
-            val candidateFormulas = new BitSet();
-            candidateFormulas.set(0);
-            candidateFormulas.set(1);
-            val result = group.candidatesPerChild(candidateFormulas);
+            val candidateFormulas = bitsetOf(0, 1);
+            val result            = group.candidatesPerChild(candidateFormulas);
 
-            assertThat(result.constantChildCandidates()).containsKey(Value.of("b"));
-            assertThat(result.constantChildCandidates().get(Value.of("b")).get(1)).isFalse();
+            assertThat(result.constantChildCandidates()).containsEntry(Value.of("b"), bitsetOf());
         }
 
         @Test
@@ -118,16 +103,15 @@ class ConstantComparisonGroupTests {
             group.addRequired(Value.of("a"), 0, predicate(1L));
             group.addRequired(Value.of("b"), 1, predicate(2L));
 
-            val candidateFormulas = new BitSet();
-            candidateFormulas.set(0);
-            candidateFormulas.set(1);
-            candidateFormulas.set(2); // f2 neither requires nor excludes a constant
-            val result = group.candidatesPerChild(candidateFormulas);
+            // f2 neither requires nor excludes a constant
+            val candidateFormulas = bitsetOf(0, 1, 2);
+            val result            = group.candidatesPerChild(candidateFormulas);
 
             // f2 is a candidate formula of child "a", of child "b" and of the default child
-            assertThat(result.constantChildCandidates().get(Value.of("a")).get(2)).isTrue();
-            assertThat(result.constantChildCandidates().get(Value.of("b")).get(2)).isTrue();
-            assertThat(result.defaultChildCandidates().get(2)).isTrue();
+            assertThat(result).satisfies(
+                    r -> assertThat(r.constantChildCandidates()).containsOnly(entry(Value.of("a"), bitsetOf(0, 2)),
+                            entry(Value.of("b"), bitsetOf(1, 2))),
+                    r -> assertThat(r.defaultChildCandidates()).isEqualTo(bitsetOf(2)));
         }
 
         @Test
@@ -137,10 +121,8 @@ class ConstantComparisonGroupTests {
             // The group has constants but none for the given candidate formulas
             group.addRequired(Value.of("a"), 5, predicate(1L));
 
-            val candidateFormulas = new BitSet();
-            candidateFormulas.set(0);
-            candidateFormulas.set(1);
-            val result = group.candidatesPerChild(candidateFormulas);
+            val candidateFormulas = bitsetOf(0, 1);
+            val result            = group.candidatesPerChild(candidateFormulas);
 
             assertThat(result.doesNotSplit(candidateFormulas)).isTrue();
         }
@@ -152,10 +134,8 @@ class ConstantComparisonGroupTests {
             group.addRequired(Value.of("a"), 0, predicate(1L));
             group.addRequired(Value.of("b"), 1, predicate(2L));
 
-            val candidateFormulas = new BitSet();
-            candidateFormulas.set(0);
-            candidateFormulas.set(1);
-            val result = group.candidatesPerChild(candidateFormulas);
+            val candidateFormulas = bitsetOf(0, 1);
+            val result            = group.candidatesPerChild(candidateFormulas);
 
             assertThat(result.doesNotSplit(candidateFormulas)).isFalse();
         }
@@ -169,10 +149,8 @@ class ConstantComparisonGroupTests {
             group.addRequired(Value.of("c"), 2, predicate(3L));
 
             // Only formulas 0 and 1 are candidate formulas
-            val candidateFormulas = new BitSet();
-            candidateFormulas.set(0);
-            candidateFormulas.set(1);
-            val result = group.candidatesPerChild(candidateFormulas);
+            val candidateFormulas = bitsetOf(0, 1);
+            val result            = group.candidatesPerChild(candidateFormulas);
 
             // There is no child for "c" (formula 2 is no candidate formula)
             assertThat(result.constantChildCandidates()).doesNotContainKey(Value.of("c"));
@@ -197,13 +175,13 @@ class ConstantComparisonGroupTests {
         @Test
         @DisplayName("groupedPredicates tracks all added predicates")
         void whenPredicatesAddedThenTracked() {
-            val group = new ConstantComparisonGroup(stubOperand(100L));
-            val pred1 = predicate(1L);
-            val pred2 = predicate(2L);
-            group.addRequired(Value.of("a"), 0, pred1);
-            group.addExcluded(Value.of("b"), 1, pred2);
+            val group     = new ConstantComparisonGroup(stubOperand(100L));
+            val requiring = predicate(1L);
+            val excluding = predicate(2L);
+            group.addRequired(Value.of("a"), 0, requiring);
+            group.addExcluded(Value.of("b"), 1, excluding);
 
-            assertThat(group.getGroupedPredicates()).containsExactlyInAnyOrder(pred1, pred2);
+            assertThat(group.getGroupedPredicates()).containsExactlyInAnyOrder(requiring, excluding);
         }
     }
 

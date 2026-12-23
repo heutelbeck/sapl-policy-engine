@@ -22,13 +22,14 @@ import io.sapl.api.model.BooleanFormula.*;
 import io.sapl.api.model.Value;
 import io.sapl.compiler.expressions.CompilerOptions;
 import io.sapl.compiler.index.IndexSizeLimitExceededException;
-import io.sapl.compiler.index.smtdd.SmtddNode.PredicateNode;
 import io.sapl.compiler.index.smtdd.SmtddNode.GroupedComparisonNode;
+import io.sapl.compiler.index.smtdd.SmtddNode.PredicateNode;
 import io.sapl.compiler.index.smtdd.SmtddNode.TerminalNode;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -68,8 +69,8 @@ class SmtddBuilderTests {
 
             val root = buildSmtdd(formulas);
 
-            assertThat(root).isInstanceOf(GroupedComparisonNode.class)
-                    .satisfies(n -> assertThat(((GroupedComparisonNode) n).constantChildren()).hasSize(2));
+            assertThat(root).isInstanceOfSatisfying(GroupedComparisonNode.class,
+                    node -> assertThat(node.constantChildren()).hasSize(2));
         }
 
         @Test
@@ -81,11 +82,10 @@ class SmtddBuilderTests {
 
             val root = buildSmtdd(formulas);
 
-            assertThat(root).isInstanceOf(GroupedComparisonNode.class);
             // All constant children are terminal nodes (there is no ungrouped predicate)
-            val groupNode = (GroupedComparisonNode) root;
-            assertThat(groupNode.constantChildren().values())
-                    .allSatisfy(child -> assertThat(child).isInstanceOf(TerminalNode.class));
+            assertThat(root).isInstanceOfSatisfying(GroupedComparisonNode.class,
+                    node -> assertThat(node.constantChildren().values()).hasSize(2)
+                            .allSatisfy(child -> assertThat(child).isInstanceOf(TerminalNode.class)));
         }
 
         @Test
@@ -101,10 +101,10 @@ class SmtddBuilderTests {
 
             val root = buildSmtdd(formulas);
 
-            assertThat(root).isInstanceOf(GroupedComparisonNode.class);
             // At least one constant child is another grouped comparison node
-            val outerGroupNode = (GroupedComparisonNode) root;
-            assertThat(outerGroupNode.constantChildren().values()).anyMatch(GroupedComparisonNode.class::isInstance);
+            assertThat(root).isInstanceOfSatisfying(GroupedComparisonNode.class,
+                    node -> assertThat(node.constantChildren().values())
+                            .anyMatch(GroupedComparisonNode.class::isInstance));
         }
 
         @Test
@@ -221,30 +221,25 @@ class SmtddBuilderTests {
     }
 
     @Nested
-    @DisplayName("boolean formula variants")
+    @DisplayName("Boolean formula variants")
     class BooleanFormulaTests {
 
-        @Test
-        @DisplayName("a NOT formula gives the negated formula diagram")
-        void whenNotFormulaThenNegatedFormulaDiagram() {
-            val formulas = List.<BooleanFormula>of(new Not(new Atom(configurablePredicate(1L))),
-                    new Atom(configurablePredicate(2L)));
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a formula over predicates gives a formula diagram that decides them")
+        void whenFormulaOverPredicatesThenFormulaDiagramDecidesThem(String name, BooleanFormula formula) {
+            val formulas = List.<BooleanFormula>of(formula, atom(3L));
 
             val root = buildSmtdd(formulas);
 
             assertThat(root).isNotInstanceOf(TerminalNode.class);
         }
 
-        @Test
-        @DisplayName("an OR formula gives one formula diagram over its operands")
-        void whenOrFormulaThenOneFormulaDiagram() {
-            val formulas = List.<BooleanFormula>of(
-                    new Or(new Atom(configurablePredicate(1L)), new Atom(configurablePredicate(2L))),
-                    new Atom(configurablePredicate(3L)));
-
-            val root = buildSmtdd(formulas);
-
-            assertThat(root).isNotInstanceOf(TerminalNode.class);
+        static Stream<Arguments> whenFormulaOverPredicatesThenFormulaDiagramDecidesThem() {
+            return Stream.of(arguments("a NOT formula gives the negated formula diagram", new Not(atom(1L))),
+                    arguments("an OR formula gives one formula diagram over its operands", new Or(atom(1L), atom(2L))),
+                    arguments("De Morgan: NOT(a AND b)", new Not(new And(atom(1L), atom(2L)))),
+                    arguments("De Morgan: NOT(a OR b)", new Not(new Or(atom(1L), atom(2L)))));
         }
 
         @Test
@@ -253,32 +248,8 @@ class SmtddBuilderTests {
             val formulas = List.<BooleanFormula>of(new Constant(true));
 
             val root = buildSmtdd(formulas);
-            assertThat(root).isInstanceOf(TerminalNode.class)
-                    .satisfies(r -> assertThat(((TerminalNode) r).matchedFormulas().get(0)).isTrue());
-        }
-
-        @Test
-        @DisplayName("De Morgan: NOT(a AND b) builds correctly")
-        void whenNotAndThenDeMorgan() {
-            val formulas = List.<BooleanFormula>of(
-                    new Not(new And(new Atom(configurablePredicate(1L)), new Atom(configurablePredicate(2L)))),
-                    new Atom(configurablePredicate(3L)));
-
-            val root = buildSmtdd(formulas);
-
-            assertThat(root).isNotInstanceOf(TerminalNode.class);
-        }
-
-        @Test
-        @DisplayName("De Morgan: NOT(a OR b) builds correctly")
-        void whenNotOrThenDeMorgan() {
-            val formulas = List.<BooleanFormula>of(
-                    new Not(new Or(new Atom(configurablePredicate(1L)), new Atom(configurablePredicate(2L)))),
-                    new Atom(configurablePredicate(3L)));
-
-            val root = buildSmtdd(formulas);
-
-            assertThat(root).isNotInstanceOf(TerminalNode.class);
+            assertThat(root).isInstanceOfSatisfying(TerminalNode.class,
+                    node -> assertThat(node.matchedFormulas().get(0)).isTrue());
         }
     }
 
@@ -429,6 +400,7 @@ class SmtddBuilderTests {
         }
 
         @Test
+        @Timeout(60)
         @DisplayName("grouped comparison nodes nested as deep as the largest limit are built on a stack of 1 MiB")
         void whenGroupedComparisonNodesAreNestedAsDeepAsTheLargestLimitThenTheDiagramIsBuiltOnASmallStack()
                 throws InterruptedException {
@@ -437,6 +409,7 @@ class SmtddBuilderTests {
         }
 
         @Test
+        @Timeout(60)
         @DisplayName("grouped comparison nodes nested far deeper than the limit are refused on a stack of 1 MiB")
         void whenGroupedComparisonNodesAreNestedFarDeeperThanTheLimitThenTheDiagramIsRefusedOnASmallStack()
                 throws InterruptedException {
@@ -446,6 +419,7 @@ class SmtddBuilderTests {
         }
 
         @Test
+        @Timeout(60)
         @DisplayName("operands that split no candidate formulas take no stack")
         void whenMostOperandsSplitNoCandidateFormulasThenTheDiagramIsBuiltOnASmallStack() throws InterruptedException {
             val formulas = operandsThatSplitBelowOneConstantOnly(2000);

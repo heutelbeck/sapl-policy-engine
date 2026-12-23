@@ -26,7 +26,6 @@ import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.compiler.index.PolicyIndex;
 import io.sapl.compiler.index.PolicyMatches;
 import io.sapl.compiler.index.dnf.DisjunctiveFormula;
-import io.sapl.compiler.index.dnf.DnfNormalizer;
 import lombok.val;
 
 import java.util.ArrayList;
@@ -34,6 +33,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+
+import static io.sapl.compiler.index.dnf.DnfNormalizer.normalizeKleene;
 
 /**
  * Canonical policy index implementation using the count-and-eliminate algorithm
@@ -99,7 +100,7 @@ public class CanonicalPolicyIndex implements PolicyIndex {
             case BooleanValue ignored       -> { /* constant false, drop */ }
             case ErrorValue error           -> alwaysErrorMatches.add(new PolicyMatches.ErrorMatch(document, error));
             case PureOperator pureOp        -> {
-                val formula = DnfNormalizer.normalizeKleene(pureOp.booleanFormula(), maxClauses);
+                val formula = normalizeKleene(pureOp.booleanFormula(), maxClauses);
                 formulaToDocuments.computeIfAbsent(formula, k -> new ArrayList<>()).add(document);
             }
             default                         ->

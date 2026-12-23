@@ -27,12 +27,17 @@ import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import static io.sapl.compiler.index.IndexTestFixtures.configurablePredicate;
 import static io.sapl.compiler.index.smtdd.SmtddTestFixtures.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("PredicateGrouping")
 class PredicateGroupingTests {
@@ -130,10 +135,9 @@ class PredicateGroupingTests {
                     new Atom(nePredicate(operand, Value.of("b"))));
 
             val result = PredicateGrouping.of(extractPredicates(formulas));
-            assertThat(result.constantComparisonGroups()).hasSize(1);
-            val group = result.constantComparisonGroups().getFirst();
-            assertThat(group).satisfies(g -> assertThat(g.getRequiringFormulas()).hasSize(1),
-                    g -> assertThat(g.getExcludingFormulas()).hasSize(1));
+            assertThat(result.constantComparisonGroups()).singleElement().satisfies(
+                    group -> assertThat(group.getRequiringFormulas()).hasSize(1),
+                    group -> assertThat(group.getExcludingFormulas()).hasSize(1));
         }
 
         @Test
@@ -152,33 +156,28 @@ class PredicateGroupingTests {
     @DisplayName("in predicates")
     class InGroupingTests {
 
-        @Test
-        @DisplayName("in with an array adds its elements as constants of the group")
-        void whenInArrayThenConstantsGrouped() {
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("in with a collection adds its elements as constants of the group")
+        void whenInCollectionThenElementsGrouped(String name, Value collection, int requiredConstants) {
             val operand  = stubOperand(100L);
-            val array    = new ArrayValue(List.of(Value.of("x"), Value.of("y"), Value.of("z")));
-            val formulas = List.<BooleanFormula>of(new Atom(inPredicate(operand, array)),
-                    new Atom(eqPredicate(operand, Value.of("w"))));
-
-            val result = PredicateGrouping.of(extractPredicates(formulas));
-            assertThat(result.constantComparisonGroups()).hasSize(1);
-            // 3 array elements + 1 == constant = 4 distinct constants
-            assertThat(result.constantComparisonGroups().getFirst().getRequiringFormulas()).hasSize(4);
-        }
-
-        @Test
-        @DisplayName("in with an object adds its values as constants of the group")
-        void whenInObjectThenValuesGrouped() {
-            val operand  = stubOperand(100L);
-            val object   = new ObjectValue(
-                    new Value[] { Value.of("k1"), Value.of("v1"), Value.of("k2"), Value.of("v2") });
-            val formulas = List.<BooleanFormula>of(new Atom(inPredicate(operand, object)),
+            val formulas = List.<BooleanFormula>of(new Atom(inPredicate(operand, collection)),
                     new Atom(eqPredicate(operand, Value.of("other"))));
 
             val result = PredicateGrouping.of(extractPredicates(formulas));
-            assertThat(result.constantComparisonGroups()).hasSize(1);
-            // 2 object values + 1 == constant = 3 distinct constants
-            assertThat(result.constantComparisonGroups().getFirst().getRequiringFormulas()).hasSize(3);
+            assertThat(result.constantComparisonGroups()).singleElement()
+                    .satisfies(group -> assertThat(group.getRequiringFormulas()).hasSize(requiredConstants));
+        }
+
+        // The required constants are the elements of the collection and the constant of ==.
+        static Stream<Arguments> whenInCollectionThenElementsGrouped() {
+            return Stream.of(
+                    arguments("an array adds its elements",
+                            new ArrayValue(List.of(Value.of("x"), Value.of("y"), Value.of("z"))), 4),
+                    arguments("an object adds its values",
+                            new ObjectValue(
+                                    new Value[] { Value.of("k1"), Value.of("v1"), Value.of("k2"), Value.of("v2") }),
+                            3));
         }
 
         @Test
@@ -224,9 +223,9 @@ class PredicateGroupingTests {
                     new Atom(eqPredicate(operand, Value.of("other"))));
 
             val result = PredicateGrouping.of(extractPredicates(formulas));
-            assertThat(result.constantComparisonGroups()).hasSize(1);
             // 2 object keys + 1 == constant = 3 distinct constants
-            assertThat(result.constantComparisonGroups().getFirst().getRequiringFormulas()).hasSize(3);
+            assertThat(result.constantComparisonGroups()).singleElement()
+                    .satisfies(group -> assertThat(group.getRequiringFormulas()).hasSize(3));
         }
 
         @Test
@@ -273,9 +272,9 @@ class PredicateGroupingTests {
                     new Atom(configurablePredicate(1L)));
 
             val result = PredicateGrouping.of(extractPredicates(formulas));
-            assertThat(result.constantComparisonGroups()).isEmpty();
             // 1 == predicate of the small group + 1 configurable predicate = 2
-            assertThat(result.ungroupedPredicates()).hasSize(2);
+            assertThat(result).satisfies(r -> assertThat(r.constantComparisonGroups()).isEmpty(),
+                    r -> assertThat(r.ungroupedPredicates()).hasSize(2));
         }
 
         @Test
@@ -294,12 +293,11 @@ class PredicateGroupingTests {
         }
 
         @Test
-        @DisplayName("the report shows the inner type of an ungrouped PureBooleanTypeCheck predicate")
-        void whenUngroupedWrappedPredicateThenReportShowsInnerType() {
+        @DisplayName("the report shows the type of the operator of an ungrouped predicate")
+        void whenUngroupedPredicateThenReportShowsTheTypeOfItsOperator() {
             val operand = stubOperand(100L);
-            // inPredicate wraps a BinaryPureValue in PureBooleanTypeCheck.
-            // With a constant that is no collection it stays an ungrouped predicate,
-            // so the report shows its inner type.
+            // With a constant that is no collection the in predicate stays an ungrouped
+            // predicate, so the report shows the type of its operator.
             val formulas = List.<BooleanFormula>of(new Atom(inPredicate(operand, Value.of("scalar"))),
                     new Atom(configurablePredicate(1L)));
 
@@ -310,16 +308,16 @@ class PredicateGroupingTests {
         }
 
         @Test
-        @DisplayName("the report shows the class name of an ungrouped predicate that is not wrapped")
-        void whenUngroupedUnwrappedPredicateThenReportShowsClassName() {
+        @DisplayName("the report counts the ungrouped predicates")
+        void whenUngroupedPredicatesThenReportCountsThem() {
             val formulas = List.<BooleanFormula>of(new Atom(configurablePredicate(1L)),
                     new Atom(configurablePredicate(2L)));
 
             val result = PredicateGrouping.of(extractPredicates(formulas));
             val report = result.toReport();
 
-            // configurablePredicate is not wrapped, anonymous class has empty
-            // simple name. Just verify report runs without error.
+            // The operator of configurablePredicate is an anonymous class, which has an
+            // empty simple name, so only the count of the ungrouped predicates is checked.
             assertThat(report).contains(PredicateGrouping.REPORT_UNGROUPED + 2);
         }
     }

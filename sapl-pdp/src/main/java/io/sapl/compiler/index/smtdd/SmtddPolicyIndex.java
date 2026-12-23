@@ -21,7 +21,6 @@ import io.sapl.api.model.*;
 import io.sapl.api.model.BooleanFormula.*;
 import io.sapl.compiler.document.CompiledDocument;
 import io.sapl.compiler.expressions.SaplCompilerException;
-import io.sapl.compiler.index.DirectEvaluation;
 import io.sapl.compiler.index.PolicyIndex;
 import io.sapl.compiler.index.PolicyMatches;
 import lombok.AccessLevel;
@@ -36,6 +35,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
+
+import static io.sapl.compiler.index.DirectEvaluation.evaluateDirectly;
 
 /**
  * Policy index based on a semantic multi-terminal decision diagram (SMTDD).
@@ -190,7 +191,7 @@ public class SmtddPolicyIndex implements PolicyIndex {
                 }
             }
 
-            DirectEvaluation.evaluateDirectly(fallbackDocuments(fallbackFormulas), ctx, trueMatches, errorMatches);
+            evaluateDirectly(fallbackDocuments(fallbackFormulas), ctx, trueMatches, errorMatches);
         }
 
         return new PolicyMatches(trueMatches, errorMatches);
@@ -231,7 +232,7 @@ public class SmtddPolicyIndex implements PolicyIndex {
         }
         val trueMatches  = new ArrayList<CompiledDocument>();
         val errorMatches = new ArrayList<PolicyMatches.ErrorMatch>();
-        DirectEvaluation.evaluateDirectly(fallbackDocuments, ctx, trueMatches, errorMatches);
+        evaluateDirectly(fallbackDocuments, ctx, trueMatches, errorMatches);
         for (val errorMatch : errorMatches) {
             if (!shouldContinue.test(new PolicyMatches(List.of(), List.of(errorMatch)))) {
                 return;
