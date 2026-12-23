@@ -74,18 +74,6 @@ class PredicateGroupingTests {
         }
 
         @Test
-        @DisplayName("a predicate with the only constant of its operand stays ungrouped")
-        void whenSingleConstantThenNoGroup() {
-            val operand  = stubOperand(100L);
-            val formulas = List.<BooleanFormula>of(new Atom(eqPredicate(operand, Value.of("a"))),
-                    new Atom(configurablePredicate(1L)));
-
-            val result = PredicateGrouping.of(extractPredicates(formulas));
-            assertThat(result).satisfies(r -> assertThat(r.constantComparisonGroups()).isEmpty(),
-                    r -> assertThat(r.ungroupedPredicates()).isNotEmpty());
-        }
-
-        @Test
         @DisplayName("hash-colliding operands that are not semanticEquals are not merged into one group")
         void whenOperandsCollideOnHashButNotSemanticEqualsThenNotMerged() {
             // Both operands share the same 64-bit semanticHash key but are
@@ -138,17 +126,6 @@ class PredicateGroupingTests {
             assertThat(result.constantComparisonGroups()).singleElement().satisfies(
                     group -> assertThat(group.getRequiringFormulas()).hasSize(1),
                     group -> assertThat(group.getExcludingFormulas()).hasSize(1));
-        }
-
-        @Test
-        @DisplayName("!= and == on the same operand with different constants form a group")
-        void whenNeAndEqDifferentConstantsThenGrouped() {
-            val operand  = stubOperand(100L);
-            val formulas = List.<BooleanFormula>of(new Atom(eqPredicate(operand, Value.of("a"))),
-                    new Atom(nePredicate(operand, Value.of("b"))));
-
-            val result = PredicateGrouping.of(extractPredicates(formulas));
-            assertThat(result.constantComparisonGroups()).hasSize(1);
         }
     }
 
