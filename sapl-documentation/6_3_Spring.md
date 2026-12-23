@@ -283,6 +283,9 @@ subject = "@userService.getCurrentUserProfile()"
 
 // Build a custom object inline
 resource = "{ 'type': 'book', 'id': #id }"
+
+// Supply the current date in the environment
+environment = "{ 'currentDate': T(java.time.LocalDate).now().toString() }"
 ```
 
 ### Combining `@PreEnforce` and `@PostEnforce`
@@ -876,7 +879,18 @@ obligation {
            }
 ```
 
-This example uses SAPL's built-in `time.timeBetween` function to calculate the user's age from the current date, which the PEP supplies in the environment of the authorization subscription, and filters out books with age ratings above that age. The schema accepts only `conditions`, with the same shape as in `filterJsonContent`. Elements that do not match all conditions are dropped from the collection.
+The policy reads the current date from the environment of the authorization subscription. The PEP sets no environment by default, so the application supplies the date in the annotation.
+
+```java
+@PreEnforce(
+    subject     = "authentication.principal",
+    action      = "'list books'",
+    environment = "{ 'currentDate': T(java.time.LocalDate).now().toString() }"
+)
+public List<Book> listBooks() { ... }
+```
+
+This example uses SAPL's built-in `time.timeBetween` function to calculate the user's age from the principal's `birthday` and the current date, and filters out books with age ratings above that age. The schema accepts only `conditions`, with the same shape as in `filterJsonContent`. Elements that do not match all conditions are dropped from the collection.
 
 #### Query Rewriting
 
