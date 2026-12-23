@@ -49,9 +49,6 @@ class SAPLValidatorTests {
         return Stream.of(arguments("environment attribute in schema", """
                 subject schema <time.now>
                 policy "test" permit
-                """), arguments("head environment attribute in schema", """
-                action schema |<clock.ticker>
-                policy "test" permit
                 """), arguments("attribute step in schema expression", """
                 resource schema subject.<pip.attribute>
                 policy "test" permit
@@ -121,8 +118,6 @@ class SAPLValidatorTests {
                 permit
                     <time.now> != undefined;
                     subject.<pip.attribute> == "value";
-                    |<clock.ticker> != undefined;
-                    subject.|<pip.stream> == "value";
                 """), arguments("policy set with valid structure", """
                 set "test" priority deny or abstain errors propagate
                 var globalVar = "value";
@@ -311,7 +306,6 @@ class SAPLValidatorTests {
     static Stream<Arguments> attributeFindersInFilterTargets() {
         return Stream.of(arguments("an attribute finder step", "subject |- { @.<a.b> : f.g }", "<a.b>", 34),
                 arguments("an attribute finder step after a key", "subject |- { @.x.<a.b> : f.g }", "<a.b>", 36),
-                arguments("a head attribute finder step", "subject |- { @.|<a.b> : f.g }", "|<a.b>", 34),
                 arguments("an attribute finder step with each", "subject |- { each @.<a.b> : f.g }", "<a.b>", 39),
                 arguments("in the second statement", "subject |- { @.x : f.g, @.<a.b> : f.g }", "<a.b>", 45));
     }

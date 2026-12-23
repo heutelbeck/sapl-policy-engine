@@ -101,19 +101,6 @@ given room.a=error room.b=true
 result true
 reads room.a@0 room.b@11
 
-=== head and live references
-<room.a> & |<room.a> & <room.a>
----
-given
-result pending
-reads ^room.a@11 room.a@0 room.a@23
-given room.a=true ^room.a=false
-result false
-reads ^room.a@11 room.a@0 room.a@23
-given room.a=false ^room.a=true
-result false
-reads ^room.a@11 room.a@0 room.a@23
-
 === pure operand dominates an eager stream
 subject == null & <room.a>
 ---

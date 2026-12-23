@@ -113,8 +113,8 @@ class CoverageConformanceTests {
             "conformance/configuration-coverage/documents.cases:64 given office.alarm=true office.owner=true first coverage",
             "conformance/configuration-coverage/documents.cases:64 given office.alarm=true office.owner=true fixed coverage",
             "conformance/policy-coverage/conditions.cases:130 given fixed reads [lowLatencyMode true]",
-            "conformance/policy-coverage/conditions.cases:244 given @subject.<office.badge(action)>=true ^office.open=false fixed reads [lowLatencyMode true]",
-            "conformance/policy-coverage/conditions.cases:244 given @subject.<office.badge(resource)>=false ^office.open=true fixed reads [lowLatencyMode true]",
+            "conformance/policy-coverage/conditions.cases:244 given @subject.<office.badge(action)>=true office.open=false fixed reads [lowLatencyMode true]",
+            "conformance/policy-coverage/conditions.cases:244 given @subject.<office.badge(resource)>=false office.open=true fixed reads [lowLatencyMode true]",
             "conformance/policy-coverage/conditions.cases:3 given fixed reads [lowLatencyMode true]",
             "conformance/policy-coverage/conditions.cases:3 given office.onDuty=false office.verified=true fixed reads [lowLatencyMode true]",
             "conformance/policy-coverage/conditions.cases:3 given office.verified=false fixed reads [lowLatencyMode true]");
@@ -125,13 +125,9 @@ class CoverageConformanceTests {
             voters.decided(evaluation, at, failures);
             val result       = voters.coverageVoter().evaluate(evaluation);
             val dependencies = result.voteResult().attributeDependencies();
-            val captured     = dependencies.capturedReads();
             val reads        = new ArrayList<String>();
-            dependencies.reads().forEach((invocation, occurrences) -> {
-                val head = captured.contains(invocation) ? "^" : "";
-                occurrences.forEach(occurrence -> reads
-                        .add(head + invocation.attributeName().full() + "@" + occurrence.location().start()));
-            });
+            dependencies.reads().forEach((invocation, occurrences) -> occurrences.forEach(
+                    occurrence -> reads.add(invocation.attributeName().full() + "@" + occurrence.location().start())));
             reads.sort(null);
             return new Covered(decision(result.voteResult().vote()), result.coverage(), reads);
         }

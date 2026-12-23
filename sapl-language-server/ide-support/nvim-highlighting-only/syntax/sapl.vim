@@ -40,9 +40,8 @@ syn match saplNumber '\<-\?\d\+\(\.\d\+\)\?\([eE][+-]\?\d\+\)\?\>'
 syn match saplComment '//.*$'
 syn region saplComment start='/\*' end='\*/'
 
-" Attribute finders: <name>, |<name>
+" Attribute finders: <name>
 " Must come before operators to take precedence
-syn match saplAttribute '|<[a-zA-Z_][a-zA-Z0-9_.]*\(([^)]*)\)\?\(\[[^\]]*\]\)\?>'
 syn match saplAttribute '<[a-zA-Z_][a-zA-Z0-9_.]*\(([^)]*)\)\?\(\[[^\]]*\]\)\?>'
 
 " Functions (identifier followed by parenthesis)
@@ -60,9 +59,6 @@ syn match saplConditionOp '?'
 " Filter and subtemplate operators
 syn match saplFilterOp '|-'
 syn match saplSubtemplateOp '::'
-
-" Head attribute operator
-syn match saplHeadAttribute '|<'
 
 " Comparison and equality operators
 syn match saplOperatorSymbol '==\|!=\|<=\|>=\|=\~'
@@ -95,7 +91,6 @@ hi saplRecursiveDescent  guifg=#5c6370 ctermfg=59
 hi saplConditionOp       guifg=#5c6370 ctermfg=59
 hi saplFilterOp          guifg=#5c6370 ctermfg=59
 hi saplSubtemplateOp     guifg=#5c6370 ctermfg=59
-hi saplHeadAttribute     guifg=#5c6370 ctermfg=59
 hi saplOperatorSymbol guifg=#5c6370 ctermfg=59
 hi saplStructural     guifg=#5c6370 ctermfg=59
 

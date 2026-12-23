@@ -34,8 +34,7 @@ import lombok.val;
 /**
  * What one evaluation of a policy document works with: the ids of the PDP, its
  * configuration and the authorization subscription, the subscription itself,
- * the relative value and location, the attribute bindings and the captured head
- * values.
+ * the relative value and location and the attribute bindings.
  *
  * @param pdpId the id of the PDP
  * @param configurationId the id of the PDP configuration
@@ -44,8 +43,6 @@ import lombok.val;
  * @param relativeValue the relative value {@code @}
  * @param relativeLocation the relative location {@code #}
  * @param attributeBindings the attribute values the evaluation reads
- * @param capturedHeadValues the captured head values of the authorization
- * subscription
  */
 public record EvaluationContext(
         @NonNull String pdpId,
@@ -54,10 +51,7 @@ public record EvaluationContext(
         @NonNull AuthorizationSubscription authorizationSubscription,
         @NonNull Value relativeValue,
         @NonNull Value relativeLocation,
-        @NonNull Map<AttributeFinderInvocation, AttributeBinding> attributeBindings,
-        @NonNull CapturedHeadValues capturedHeadValues) {
-
-    private static final CapturedHeadValues NO_CAPTURED_HEAD_VALUES = new CapturedHeadValues();
+        @NonNull Map<AttributeFinderInvocation, AttributeBinding> attributeBindings) {
 
     /**
      * Convenience constructor without attribute bindings.
@@ -79,7 +73,7 @@ public record EvaluationContext(
             @NonNull Value relativeValue,
             @NonNull Value relativeLocation) {
         this(pdpId, configurationId, subscriptionId, authorizationSubscription, relativeValue, relativeLocation,
-                Map.of(), NO_CAPTURED_HEAD_VALUES);
+                Map.of());
     }
 
     private EvaluationContext(String pdpId,
@@ -87,12 +81,12 @@ public record EvaluationContext(
             String subscriptionId,
             AuthorizationSubscription authorizationSubscription) {
         this(pdpId, configurationId, subscriptionId, authorizationSubscription, Value.UNDEFINED, Value.UNDEFINED,
-                Map.of(), NO_CAPTURED_HEAD_VALUES);
+                Map.of());
     }
 
     /**
-     * Creates a context without relative value, relative location, attribute
-     * bindings and captured head values.
+     * Creates a context without relative value, relative location and
+     * attribute bindings.
      *
      * @param pdpId the id of the PDP
      * @param configurationId the id of the PDP configuration
@@ -169,7 +163,7 @@ public record EvaluationContext(
      */
     public EvaluationContext withRelativeValue(Value relativeValue, Value relativeLocation) {
         return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, relativeValue,
-                relativeLocation, attributeBindings, capturedHeadValues);
+                relativeLocation, attributeBindings);
     }
 
     /**
@@ -182,7 +176,7 @@ public record EvaluationContext(
      */
     public EvaluationContext withRelativeValue(Value relativeValue) {
         return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, relativeValue,
-                Value.UNDEFINED, attributeBindings, capturedHeadValues);
+                Value.UNDEFINED, attributeBindings);
     }
 
     /**
@@ -197,22 +191,7 @@ public record EvaluationContext(
      */
     public EvaluationContext withAttributeBindings(Map<AttributeFinderInvocation, AttributeBinding> attributeBindings) {
         return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, relativeValue,
-                relativeLocation, attributeBindings, capturedHeadValues);
-    }
-
-    /**
-     * Returns a new context with the given captured head values. Used by the
-     * head value capture loop, which evaluates against the same attribute
-     * bindings again after it has captured a value.
-     *
-     * @param capturedHeadValues the captured head values of the authorization
-     * subscription
-     * @return a new context with the same request data and attribute bindings
-     * and the supplied captured head values
-     */
-    public EvaluationContext withCapturedHeadValues(CapturedHeadValues capturedHeadValues) {
-        return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, relativeValue,
-                relativeLocation, attributeBindings, capturedHeadValues);
+                relativeLocation, attributeBindings);
     }
 
     /**

@@ -41,7 +41,6 @@ import io.sapl.api.documentation.EntryType;
 import io.sapl.api.documentation.LibraryDocumentation;
 import io.sapl.grammar.antlr.SAPLLexer;
 import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentAttributeContext;
-import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentHeadAttributeContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicFunctionContext;
 import io.sapl.grammar.antlr.SAPLParser.CombiningAlgorithmContext;
 import io.sapl.grammar.antlr.SAPLParser.ExpressionContext;
@@ -384,12 +383,12 @@ public class SAPLCompletionProvider {
             return CompletionContext.EXPRESSION;
         }
 
-        // Check for attribute context (cursor on < or |<)
+        // Check for attribute context (cursor on <)
         if (isAttributeTrigger(tokenType)) {
             return CompletionContext.ENVIRONMENT_ATTRIBUTE;
         }
 
-        // Typing after attribute trigger (e.g., <t or |<t)
+        // Typing after attribute trigger (e.g., <t)
         var previousToken = ctx.previousToken();
         if (previousToken != null && isAttributeTrigger(previousToken.getType())) {
             return CompletionContext.ENVIRONMENT_ATTRIBUTE;
@@ -431,10 +430,10 @@ public class SAPLCompletionProvider {
     }
 
     /**
-     * Checks if token type is an attribute trigger (< or |<).
+     * Checks if token type is an attribute trigger (<).
      */
     private boolean isAttributeTrigger(int tokenType) {
-        return tokenType == SAPLLexer.LT || tokenType == SAPLLexer.PIPE_LT;
+        return tokenType == SAPLLexer.LT;
     }
 
     /**
@@ -593,8 +592,7 @@ public class SAPLCompletionProvider {
         var current = node;
         while (current != null) {
             // Environment attribute context
-            if (current instanceof BasicEnvironmentAttributeContext
-                    || current instanceof BasicEnvironmentHeadAttributeContext) {
+            if (current instanceof BasicEnvironmentAttributeContext) {
                 return CompletionContext.ENVIRONMENT_ATTRIBUTE;
             }
 

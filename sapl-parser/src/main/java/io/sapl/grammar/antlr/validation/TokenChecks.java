@@ -123,7 +123,7 @@ class TokenChecks {
             return false;
         }
         val type = afterDot.getType();
-        return isName(type) || type == STAR || type == LT || type == PIPE_LT;
+        return isName(type) || type == STAR || type == LT;
     }
 
     private static int afterNumber(List<Token> visible, int index) {

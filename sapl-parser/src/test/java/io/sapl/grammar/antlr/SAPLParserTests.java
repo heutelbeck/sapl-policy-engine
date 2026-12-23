@@ -214,12 +214,6 @@ class SAPLParserTests {
                           subject == "WILLI";
                           var interval = 2;
                           time.secondOf(<time.now(interval)>) >= 4;
-                        """), arguments("head attribute finder", """
-                        policy "headAttribute"
-                        permit
-
-                            |<clock.ticker> != undefined;
-                            subject.|<user.updates> == true;
                         """), arguments("attribute finder with options", """
                         policy "attributeWithOptions"
                         permit

@@ -695,9 +695,8 @@ public class SaplTesting {
      * authorization subscription.
      *
      * @param onIteration receives the result of every evaluation iteration, with
-     * the attribute bindings of the attribute broker and the captured head
-     * values it read. The initial evaluation, which runs
-     * before the attribute broker is involved, is not reported
+     * the attribute bindings of the attribute broker. The initial evaluation,
+     * which runs before the attribute broker is involved, is not reported
      * @param onFailure receives the exception of an evaluation that threw
      * @return the running loop
      */
@@ -705,19 +704,11 @@ public class SaplTesting {
             Function<EvaluationContext, VoteResult> voter, EvaluationContext context,
             BiConsumer<VoteResult, Map<AttributeFinderInvocation, AttributeBinding>> onIteration,
             Consumer<RuntimeException> onFailure) {
-        val capturedHeadValues = new CapturedHeadValues();
         return EvaluationLoop.start(broker, subscriptionId,
-                bindings -> EvaluationLoop.captureHeadValues(capturedHeadValues, bindings,
-                        () -> voter.apply(
-                                context.withAttributeBindings(bindings).withCapturedHeadValues(capturedHeadValues)),
-                        VoteResult::attributeDependencies),
-                VoteResult::attributeDependencies, (result, bindings) -> {
+                bindings -> voter.apply(context.withAttributeBindings(bindings)), VoteResult::attributeDependencies,
+                (result, bindings) -> {
                     if (!bindings.isEmpty()) {
-                        val inputs = new HashMap<>(bindings);
-                        for (val invocation : result.attributeDependencies().capturedReads()) {
-                            inputs.putIfAbsent(invocation, capturedHeadValues.get(invocation));
-                        }
-                        onIteration.accept(result, inputs);
+                        onIteration.accept(result, bindings);
                     }
                 }, onFailure, () -> {});
     }

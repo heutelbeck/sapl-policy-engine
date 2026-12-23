@@ -84,17 +84,16 @@ public class AttributeCompiler {
             .put(OPTION_FRESH, Value.of(DEFAULT_OPTIONS.fresh())).build();
 
     public static CompiledExpression compileEnvironmentAttribute(EnvironmentAttribute attr, CompilationContext ctx) {
-        return compileAttribute(null, attr.name().full(), attr.arguments(), attr.options(), attr.head(),
-                attr.location(), ctx);
+        return compileAttribute(null, attr.name().full(), attr.arguments(), attr.options(), attr.location(), ctx);
     }
 
     public static CompiledExpression compileAttributeStep(AttributeStep attr, CompilationContext ctx) {
-        return compileAttribute(attr.base(), attr.name().full(), attr.arguments(), attr.options(), attr.head(),
-                attr.location(), ctx);
+        return compileAttribute(attr.base(), attr.name().full(), attr.arguments(), attr.options(), attr.location(),
+                ctx);
     }
 
     private static CompiledExpression compileAttribute(Expression entityExpr, String attributeName,
-            @NonNull List<Expression> arguments, Expression optionsExpr, boolean head, @NonNull SourceLocation location,
+            @NonNull List<Expression> arguments, Expression optionsExpr, @NonNull SourceLocation location,
             CompilationContext ctx) {
 
         // Parsed documents only carry valid names. This guards hand-built ASTs.
@@ -130,7 +129,7 @@ public class AttributeCompiler {
         }
 
         return new Attribute(name, compiledEntity, ctx.getData(), ctx.getAttributeRepository(), compiledArgs, options,
-                head ? HeadKey.nextId() : null, location);
+                location);
     }
 
     /**
@@ -271,26 +270,12 @@ public class AttributeCompiler {
             @Nullable String attributeRepository,
             List<CompiledExpression> arguments,
             AttributeOptions options,
-            @Nullable Long headId,
             SourceLocation location) implements StreamOperator {
 
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = new AttributeDependencies();
-            // A head attribute finder looks its captured head value up before it evaluates
-            // anything below it. The key is its own id and the relative value it is evaluated
-            // with, not its invocation: the invocation needs the entity and the arguments, and
-            // those are exactly what a captured head value makes unnecessary. So their attributes
-            // are no dependencies any more.
-            val headKey = headId == null ? null : new HeadKey(headId, ctx.relativeValue(), ctx.relativeLocation());
-            if (headKey != null) {
-                val captured = ctx.capturedHeadValues().get(headKey);
-                if (captured != null) {
-                    attributeDependencies.addCapturedRead(captured.invocation(), new Occurrence(location));
-                    return new StreamEvaluation(captured.binding().value(), attributeDependencies);
-                }
-            }
-            val entityResult = evaluateEntity(ctx, attributeDependencies);
+            val entityResult          = evaluateEntity(ctx, attributeDependencies);
 
             val argValues  = new ArrayList<Value>(arguments.size());
             val argsResult = evaluateArguments(ctx, attributeDependencies, argValues);
@@ -305,11 +290,6 @@ public class AttributeCompiler {
 
             val invocation = createInvocation(entityResult.value, argValues, ctx);
             attributeDependencies.add(invocation, new Occurrence(location));
-            if (headKey != null) {
-                // Not captured yet. The head value capture loop captures the value of this
-                // attribute dependency as soon as it is known and evaluates again.
-                attributeDependencies.addHeadDependency(headKey, invocation);
-            }
             return new StreamEvaluation(ctx.lookup(invocation), attributeDependencies);
         }
 

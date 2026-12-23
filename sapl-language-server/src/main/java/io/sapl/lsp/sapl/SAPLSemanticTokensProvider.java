@@ -124,8 +124,8 @@ class SAPLSemanticTokensProvider {
         case SAPLLexer.FILTER, SAPLLexer.SUBTEMPLATE, SAPLLexer.OR, SAPLLexer.AND, SAPLLexer.BITOR, SAPLLexer.BITXOR,
                 SAPLLexer.BITAND, SAPLLexer.EQ, SAPLLexer.NEQ, SAPLLexer.REGEX, SAPLLexer.LT, SAPLLexer.LE,
                 SAPLLexer.GT, SAPLLexer.GE, SAPLLexer.PLUS, SAPLLexer.MINUS, SAPLLexer.STAR, SAPLLexer.SLASH,
-                SAPLLexer.PERCENT, SAPLLexer.NOT, SAPLLexer.AT, SAPLLexer.HASH, SAPLLexer.DOT, SAPLLexer.DOTDOT,
-                SAPLLexer.PIPE_LT                                                                                                                                                                                                                                                                                                                                                                                                  ->
+                SAPLLexer.PERCENT, SAPLLexer.NOT, SAPLLexer.AT, SAPLLexer.HASH, SAPLLexer.DOT,
+                SAPLLexer.DOTDOT                                                                                                                                                                                                                                                                                                                                                                                ->
             SAPLSemanticTokenTypes.OPERATOR;
 
         // Literals

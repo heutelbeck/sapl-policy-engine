@@ -46,6 +46,7 @@
 - A text searched by a regular expression is limited to 64 KiB, a pattern to 1024 bytes. A text that cannot be searched is an error, never a non-match.
 - The engine needs the native library of rustregex4j, for now for Linux x86_64 with glibc or musl.
 - `!!x` is an error if `x` is no Boolean.
+- The head operator `|<...>` is removed. A policy that uses it is a syntax error. Every attribute finder subscribes to its attribute. A value that must stay the same for a whole authorization subscription, such as the time the authorization started, is supplied by the PEP in the subscription, for example in `environment`.
 - The obligation `relational:queryRewriting` is no longer handled. It was a second name of `sql:queryRewriting`. Write `sql:queryRewriting` in the policy.
 - Brackets nest at most 32 deep, expressions at most 256 deep.
 - An attribute without a first value within `initialTimeOut` is an error, no longer `undefined`.
@@ -250,7 +251,6 @@
 - A PIP connection survives a change of the PDP configuration if the attribute is unchanged.
 - A slow decision holds up only itself, and a failed evaluation recovers with the next attribute values.
 - A PIP that cannot be attached or throws an `Error` gives an error value. A cyclic attribute dependency is an error, also with `fresh`.
-- A head attribute `|<...>` keeps its first value for the whole subscription.
 - A subtemplate leaves out a result that is `undefined`, as an array does. Before, the array held the undefined value and a decision with it could not be written as JSON.
 - With the compiler option `unrollInOperator`, `in` over an array with an element that is an error is an error, as without the option. Before, the result could be `true` or `false`.
 - `decideOnce` follows a change of the configuration while it waits for an attribute.

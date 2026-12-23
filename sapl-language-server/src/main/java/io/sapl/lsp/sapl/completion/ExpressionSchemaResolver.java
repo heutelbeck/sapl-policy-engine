@@ -37,12 +37,10 @@ import io.sapl.grammar.antlr.SAPLParser.BasicExprContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicExpressionContext;
 import io.sapl.grammar.antlr.SAPLParser.BracketStepContext;
 import io.sapl.grammar.antlr.SAPLParser.EnvAttributeBasicContext;
-import io.sapl.grammar.antlr.SAPLParser.EnvHeadAttributeBasicContext;
 import io.sapl.grammar.antlr.SAPLParser.ExpressionContext;
 import io.sapl.grammar.antlr.SAPLParser.FunctionBasicContext;
 import io.sapl.grammar.antlr.SAPLParser.FunctionIdentifierContext;
 import io.sapl.grammar.antlr.SAPLParser.GroupBasicContext;
-import io.sapl.grammar.antlr.SAPLParser.HeadAttributeFinderDotStepContext;
 import io.sapl.grammar.antlr.SAPLParser.IdentifierBasicContext;
 import io.sapl.grammar.antlr.SAPLParser.ImportStatementContext;
 import io.sapl.grammar.antlr.SAPLParser.KeyDotStepContext;
@@ -108,38 +106,32 @@ class ExpressionSchemaResolver {
         List<SchemaAtPath> baseSchemas;
 
         switch (basic) {
-        case GroupBasicContext groupBasic                       -> {
+        case GroupBasicContext groupBasic               -> {
             // Group may contain an expression with implicit schemas
             val innerExpression = groupBasic.basicGroup().expression();
             baseSchemas = inferPotentialSchemasOfExpression(innerExpression, sapl, cursorOffset, config, visited);
             steps       = extractStepsFromBasic(groupBasic);
         }
-        case FunctionBasicContext functionBasic                 -> {
+        case FunctionBasicContext functionBasic         -> {
             // Function implementations may have schemas associated
             val functionCtx = functionBasic.basicFunction();
             baseSchemas = inferPotentialSchemasFromFunction(functionCtx.functionIdentifier(), sapl, config);
             steps       = functionCtx.step();
         }
-        case EnvAttributeBasicContext envAttributeBasic         -> {
+        case EnvAttributeBasicContext envAttributeBasic -> {
             // PIP implementations may have schemas associated
             val attributeCtx = envAttributeBasic.basicEnvironmentAttribute();
             baseSchemas = inferPotentialSchemasFromAttributeFinder(attributeCtx.functionIdentifier(), sapl, config);
             steps       = attributeCtx.step();
         }
-        case EnvHeadAttributeBasicContext envHeadAttributeBasic -> {
-            // PIP implementations may have schemas associated
-            val attributeCtx = envHeadAttributeBasic.basicEnvironmentHeadAttribute();
-            baseSchemas = inferPotentialSchemasFromAttributeFinder(attributeCtx.functionIdentifier(), sapl, config);
-            steps       = attributeCtx.step();
-        }
-        case IdentifierBasicContext identifierBasic             -> {
+        case IdentifierBasicContext identifierBasic     -> {
             // Identifier may be a subscription element or value definition
             val identifierCtx = identifierBasic.basicIdentifier();
             val identifier    = getIdentifierText(identifierCtx.saplId());
             baseSchemas = inferPotentialSchemasFromIdentifier(identifier, sapl, cursorOffset, config, visited);
             steps       = identifierCtx.step();
         }
-        default                                                 -> {
+        default                                         -> {
             // BasicValue, BasicRelative, BasicRelativeLocation have no schema.
             return new ArrayList<>();
         }
@@ -289,9 +281,6 @@ class ExpressionSchemaResolver {
             // Attribute access implies new schemas from PIP function annotations
             newSchemas = inferPotentialSchemasFromAttributeFinder(
                     attributeStep.attributeFinderStep().functionIdentifier(), sapl, config);
-        } else if (head instanceof HeadAttributeFinderDotStepContext headAttributeStep) {
-            newSchemas = inferPotentialSchemasFromAttributeFinder(
-                    headAttributeStep.headAttributeFinderStep().functionIdentifier(), sapl, config);
         }
         // Other step types (wildcard, recursive, etc.) lose schema association
 

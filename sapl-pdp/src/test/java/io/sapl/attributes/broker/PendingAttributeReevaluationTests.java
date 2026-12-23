@@ -30,7 +30,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -39,10 +38,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeBinding;
-import io.sapl.api.model.Poll;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.Decision;
-import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
@@ -51,11 +48,8 @@ import io.sapl.attributes.repository.Transaction;
 import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.compiler.document.VoteResult;
-import io.sapl.pdp.PolicyDecisionPointBuilder;
 import lombok.val;
 
-import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
-import static io.sapl.api.test.pdp.PdpTestHelper.configuration;
 import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
 import static io.sapl.attributes.repository.RegistryTestSupport.registryOf;
 import static io.sapl.util.SaplTesting.followVotes;
@@ -73,92 +67,6 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 class PendingAttributeReevaluationTests {
 
     private static final String PENDING_B = "<access.b[{initialTimeOutMs: 60000, retries: 0}]>";
-
-    @Test
-    @DisplayName("a frozen head remains the first observation while a different attribute is pending")
-    void whenALiveSourceChangesThenItsCachedHeadDoesNotBecomeANewLiveInput() throws Exception {
-        val voter   = compilePolicy(parsePolicy("""
-                policy "A frozen approval and a live approval"
-                permit
-                    |<access.a> && %s;
-                """.formatted(PENDING_B)), compilationContext()).applicabilityAndVote();
-        val context = evaluationContext();
-        val initial = voter.evaluate(context);
-        val a       = initial.attributeDependencies().invocations().iterator().next();
-        assertThat(initial.attributeDependencies().headDependencies().values()).containsExactly(a);
-        val aKey         = AttributeAddress.fromInvocation(a);
-        val evaluations  = new CopyOnWriteArrayList<EvaluationRecord>();
-        val result       = new CompletableFuture<EvaluationRecord>();
-        val terminations = new CopyOnWriteArrayList<RuntimeException>();
-        try (val pip = new PendingPip();
-                val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(registryOf(repository))) {
-            broker.load(pip);
-            repository.publish(Transaction.of(a.pdpId(), new Put(aKey, Value.TRUE)));
-            try (val subscription = followVotes(broker, "head-with-pending-b", voter::evaluate, context,
-                    (vote, inputs) -> {
-                        val evaluation = new EvaluationRecord(inputs, vote);
-                        evaluations.add(evaluation);
-                        if (vote.vote() != null) {
-                            result.complete(evaluation);
-                        }
-                    }, terminations::add)) {
-                // Discovery can return while the finder connects. Change A once B is connected and still has no value.
-                await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(pip.opened).hasValue(1));
-                repository.publish(Transaction.of(a.pdpId(), new Put(aKey, Value.FALSE)));
-                assertThat(evaluations).singleElement().satisfies(evaluation -> {
-                    assertThat(evaluation.inputs().get(a).value()).isEqualTo(Value.TRUE);
-                    assertThat(evaluation.result().vote()).isNull();
-                });
-                pip.emit(Value.FALSE);
-                val completed = result.get(5, TimeUnit.SECONDS);
-                assertThat(completed.inputs().get(a).value()).isEqualTo(Value.TRUE);
-                assertThat(completed.result().vote().authorizationDecision().decision())
-                        .isEqualTo(Decision.NOT_APPLICABLE);
-                assertThat(terminations).isEmpty();
-            }
-        }
-    }
-
-    @Test
-    @DisplayName("a pending group item leaves the following item's head advice frozen")
-    void whenEarlierItemIsPendingThenLaterItemKeepsItsFirstObservation() throws Exception {
-        val group = new MultiAuthorizationSubscription().addSubscription("alice", subscription("alice", "read", "file"))
-                .addSubscription("bob", subscription("bob", "read", "file"));
-        val items = group.iterator();
-        val first = items.next().subscriptionId();
-        val last  = items.next().subscriptionId();
-        val gate  = new AttributeAddress(null, "access.open", List.of());
-        val label = new AttributeAddress(null, "labels.value", List.of());
-        val limit = Duration.ofSeconds(5);
-        try (val pip = new PendingPip();
-                val repository = new InMemoryAttributeRepository();
-                val components = PolicyDecisionPointBuilder.withoutDefaults()
-                        .withAttributeRepositoryRegistry(registryOf(repository)).withPolicyInformationPoint(pip)
-                        .build()) {
-            components.pdpVoterSource().loadConfiguration(configuration("""
-                    policy "approval" permit subject == "%s"; <access.open> || %s;""".formatted(first, PENDING_B), """
-                    policy "label" permit subject == "%s"; advice |<labels.value>""".formatted(last)));
-            repository.publish(
-                    Transaction.of(DEFAULT_PDP_ID, new Put(gate, Value.TRUE), new Put(label, Value.of("original"))));
-            try (val stream = components.pdp().decideAll(group)) {
-                val initial = stream.awaitNext(limit);
-                assertThat(initial.getDecisionType(first)).isEqualTo(Decision.PERMIT);
-                assertThat(initial.getDecision(last).advice()).containsExactly(Value.of("original"));
-                assertThat(pip.opened).hasValue(0);
-
-                repository.put(DEFAULT_PDP_ID, gate, Value.FALSE);
-                await().atMost(limit).untilAsserted(() -> assertThat(pip.opened).hasValue(1));
-                repository.put(DEFAULT_PDP_ID, label, Value.of("updated"));
-                assertThat(stream.tryNext()).isEqualTo(Poll.empty());
-                pip.emit(Value.FALSE);
-
-                val revised = stream.awaitNext(limit);
-                assertThat(revised.getDecisionType(first)).isEqualTo(Decision.DENY);
-                assertThat(revised.getDecision(last)).isEqualTo(initial.getDecision(last));
-            }
-        }
-    }
 
     @MethodSource("lazyPolicies")
     @ParameterizedTest(name = "{0}")

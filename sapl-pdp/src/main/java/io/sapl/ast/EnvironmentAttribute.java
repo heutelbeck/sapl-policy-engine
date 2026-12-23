@@ -23,7 +23,7 @@ import lombok.NonNull;
 import java.util.List;
 
 /**
- * Environment attribute access: {@code <time.now>} or {@code |<time.now>}
+ * Environment attribute access: {@code <time.now>}
  * <p>
  * For relative attributes applied to expressions (e.g.,
  * {@code subject.<role>}), use {@link AttributeStep} as a step on the
@@ -32,15 +32,12 @@ import java.util.List;
  * @param name qualified attribute name
  * @param arguments attribute arguments, empty list if none
  * @param options attribute finder options expression, or null if none
- * @param head true for head attribute finder ({@code |<}), false for normal
- * ({@code <})
  * @param location source location
  */
 public record EnvironmentAttribute(
         @NonNull QualifiedName name,
         @NonNull List<Expression> arguments,
         Expression options,
-        boolean head,
         @NonNull SourceLocation location) implements Expression {
 
     public EnvironmentAttribute {

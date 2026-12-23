@@ -94,7 +94,6 @@ LBRACKET    : '[';
 RBRACKET    : ']';
 LBRACE      : '{';
 RBRACE      : '}';
-PIPE_LT     : '|<';
 QUESTION    : '?';
 
 // Literals

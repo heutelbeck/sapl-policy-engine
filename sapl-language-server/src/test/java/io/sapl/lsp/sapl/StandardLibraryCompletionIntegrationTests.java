@@ -101,7 +101,7 @@ class StandardLibraryCompletionIntegrationTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("pipAttributeTestCases")
     void whenInAttributeContext_thenPIPAttributeOffered(String description, String expectedAttribute) {
-        var document = "policy \"test\" permit |<";
+        var document = "policy \"test\" permit <";
         var position = positionAtEnd(document);
 
         var completions = getCompletions(document, position);
@@ -122,21 +122,9 @@ class StandardLibraryCompletionIntegrationTests {
         assertThat(labels).contains(expectedAttribute);
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("pipAttributeTestCases")
-    void whenTypingAfterPipeAngleBracket_thenPIPAttributeOffered(String description, String expectedAttribute) {
-        var document = "policy \"test\" permit |<t";
-        var position = positionAtEnd(document);
-
-        var completions = getCompletions(document, position);
-        var labels      = extractLabels(completions);
-
-        assertThat(labels).contains(expectedAttribute);
-    }
-
     @ParameterizedTest(name = "<http.{0}> after {1}")
     @DisplayName("an environment attribute of the HTTP PIP is offered with its documentation")
-    @CsvSource({ "get, <", "post, <", "put, <", "patch, <", "delete, <", "websocket, <", "get, |<", "websocket, |<" })
+    @CsvSource({ "get, <", "post, <", "put, <", "patch, <", "delete, <", "websocket, <" })
     void whenInEnvironmentAttributeContextThenHttpAttributeOfferedWithItsDocumentation(String attribute,
             String opening) {
         var document = "policy \"test\" permit " + opening;

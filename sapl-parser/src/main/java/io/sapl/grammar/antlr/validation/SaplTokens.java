@@ -166,10 +166,9 @@ class SaplTokens {
 
     static boolean startsAValue(int type) {
         return isName(type) || switch (type) {
-        case TRUE, FALSE, NULL, UNDEFINED, NUMBER, STRING, LT, PIPE_LT, PLUS, MINUS, NOT, AT, HASH, LPAREN, LBRACKET,
-                LBRACE                                                                                                       ->
+        case TRUE, FALSE, NULL, UNDEFINED, NUMBER, STRING, LT, PLUS, MINUS, NOT, AT, HASH, LPAREN, LBRACKET, LBRACE ->
             true;
-        default                                                                                                              ->
+        default                                                                                                     ->
             false;
         };
     }

@@ -36,10 +36,8 @@ import io.sapl.api.documentation.LibraryDocumentation;
 import io.sapl.grammar.antlr.SAPLParser.ArgumentsContext;
 import io.sapl.grammar.antlr.SAPLParser.AttributeFinderStepContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentAttributeContext;
-import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentHeadAttributeContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicFunctionContext;
 import io.sapl.grammar.antlr.SAPLParser.FunctionIdentifierContext;
-import io.sapl.grammar.antlr.SAPLParser.HeadAttributeFinderStepContext;
 import io.sapl.lsp.configuration.ConfigurationManager;
 import io.sapl.lsp.core.ParsedDocument;
 import lombok.val;
@@ -70,12 +68,11 @@ class SAPLHoverProvider {
                 if (parent instanceof BasicFunctionContext) {
                     return findHover(qualifiedName, EntryType.FUNCTION, arguments, bundle.functionLibraries());
                 }
-                if (parent instanceof BasicEnvironmentAttributeContext
-                        || parent instanceof BasicEnvironmentHeadAttributeContext) {
+                if (parent instanceof BasicEnvironmentAttributeContext) {
                     return findHover(qualifiedName, EntryType.ENVIRONMENT_ATTRIBUTE, arguments,
                             bundle.policyInformationPoints());
                 }
-                if (parent instanceof AttributeFinderStepContext || parent instanceof HeadAttributeFinderStepContext) {
+                if (parent instanceof AttributeFinderStepContext) {
                     return findHover(qualifiedName, EntryType.ATTRIBUTE, arguments, bundle.policyInformationPoints());
                 }
                 // A filter hands the filtered value to its function as the first argument.

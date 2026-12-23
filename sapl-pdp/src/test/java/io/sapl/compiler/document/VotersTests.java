@@ -28,8 +28,6 @@ import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.AttributeDependencies;
-import io.sapl.api.model.CapturedHeadValues;
-import io.sapl.api.model.HeadKey;
 import io.sapl.api.model.Occurrence;
 import io.sapl.api.model.SourceLocation;
 import io.sapl.api.model.Value;
@@ -41,50 +39,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Attribute bindings in the trace of a vote")
 class VotersTests {
 
-    private static final AttributeFinderInvocation LIVE   = invocation("test.live");
-    private static final AttributeFinderInvocation HEAD   = invocation("test.head");
-    private static final AttributeFinderInvocation UNREAD = invocation("test.unread");
-    private static final AttributeBinding          FIRST  = new AttributeBinding(Value.of(1), Instant.EPOCH);
-    private static final AttributeBinding          LATER  = new AttributeBinding(Value.of(2),
-            Instant.EPOCH.plusSeconds(1));
-    private static final Occurrence                PLACE  = new Occurrence(
+    private static final AttributeFinderInvocation READ    = invocation("test.read");
+    private static final AttributeFinderInvocation UNREAD  = invocation("test.unread");
+    private static final AttributeBinding          BINDING = new AttributeBinding(Value.of(1), Instant.EPOCH);
+    private static final Occurrence                PLACE   = new Occurrence(
             new SourceLocation("test.sapl", null, 0, 0, 1, 1));
 
     @Test
-    @DisplayName("the trace shows what the evaluation read from the attribute bindings and from the captured head values, and nothing else")
-    void whenAnEvaluationReadsAttributeBindingsAndCapturedHeadValuesThenTheTraceShowsBoth() {
+    @DisplayName("the trace shows what the evaluation read from the attribute bindings, and nothing else")
+    void whenAnEvaluationReadsAttributeBindingsThenTheTraceShowsOnlyThose() {
         val attributeDependencies = new AttributeDependencies();
-        attributeDependencies.add(LIVE, PLACE);
-        attributeDependencies.addCapturedRead(HEAD, PLACE);
+        attributeDependencies.add(READ, PLACE);
 
         val read = Voters.readAttributeBindings(new VoteResult(null, attributeDependencies),
-                Map.of(LIVE, LATER, UNREAD, LATER), capturedHeadValues(HEAD, FIRST));
+                Map.of(READ, BINDING, UNREAD, BINDING));
 
-        assertThat(read).containsOnly(Map.entry(LIVE, LATER), Map.entry(HEAD, FIRST));
-    }
-
-    @Test
-    @DisplayName("when an attribute is read both live and from the captured head values then the trace shows the binding of the attribute broker")
-    void whenAnAttributeIsReadLiveAndFromCapturedHeadValuesThenTheBindingOfTheBrokerIsShown() {
-        val attributeDependencies = new AttributeDependencies();
-        attributeDependencies.add(HEAD, PLACE);
-        attributeDependencies.addCapturedRead(HEAD, PLACE);
-
-        val read = Voters.readAttributeBindings(new VoteResult(null, attributeDependencies), Map.of(HEAD, LATER),
-                capturedHeadValues(HEAD, FIRST));
-
-        assertThat(read).containsOnly(Map.entry(HEAD, LATER));
-    }
-
-    private static CapturedHeadValues capturedHeadValues(AttributeFinderInvocation invocation,
-            AttributeBinding binding) {
-        val headKey               = new HeadKey(HeadKey.nextId(), Value.UNDEFINED, Value.UNDEFINED);
-        val attributeDependencies = new AttributeDependencies();
-        attributeDependencies.add(invocation, PLACE);
-        attributeDependencies.addHeadDependency(headKey, invocation);
-        val captured = new CapturedHeadValues();
-        captured.capture(attributeDependencies, Map.of(invocation, binding));
-        return captured;
+        assertThat(read).containsOnly(Map.entry(READ, BINDING));
     }
 
     private static AttributeFinderInvocation invocation(String attributeName) {

@@ -68,7 +68,7 @@ class ContextAnalyzerTests {
         return Stream.of(
                 arguments("Regular attribute after subject", "policy \"test\" permit subject.<auth.user>.", "auth.user",
                         ProposalType.ATTRIBUTE),
-                arguments("Environment attribute with pipe", "policy \"test\" permit|<clock.now>.", "clock.now",
+                arguments("Environment attribute", "policy \"test\" permit <clock.now>.", "clock.now",
                         ProposalType.ENVIRONMENT_ATTRIBUTE),
                 arguments("Attribute with arguments", "policy \"test\" permit subject.<db.query(sql)>.", "db.query",
                         ProposalType.ATTRIBUTE));

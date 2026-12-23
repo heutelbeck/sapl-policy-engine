@@ -870,13 +870,13 @@ obligation {
                {
                  "path":  "$.ageRating",
                  "type":  "<=",
-                 "value": time.timeBetween(subject.birthday, time.dateOf(|<time.now>), "years")
+                 "value": time.timeBetween(subject.birthday, environment.currentDate, "years")
                }
              ]
            }
 ```
 
-This example uses SAPL's built-in `time.timeBetween` and `time.dateOf` functions to calculate the user's age and filter out books with age ratings above that age. The schema accepts only `conditions`, with the same shape as in `filterJsonContent`. Elements that do not match all conditions are dropped from the collection.
+This example uses SAPL's built-in `time.timeBetween` function to calculate the user's age from the current date, which the PEP supplies in the environment of the authorization subscription, and filters out books with age ratings above that age. The schema accepts only `conditions`, with the same shape as in `filterJsonContent`. Elements that do not match all conditions are dropped from the collection.
 
 #### Query Rewriting
 

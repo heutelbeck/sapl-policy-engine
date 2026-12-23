@@ -52,8 +52,7 @@
             // Constants
             { regex: /\b(true|false|null|undefined)\b/, token: "atom" },
 
-            // Attributes and pipe environment attribute
-            { regex: /\|<[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)*(\([^)]*\))?(\[[^\]]*])?>/, token: "attribute" },
+            // Attributes
             { regex: /<[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)*(\([^)]*\))?(\[[^\]]*])?>/, token: "attribute" },
 
             // Functions (followed by parenthesis)
@@ -62,7 +61,7 @@
             // Multi-character operators (must precede single-character)
             { regex: /&&|\|\||\.\./, token: "operator" },
             { regex: /==|!=|<=|>=|=~/, token: "operator" },
-            { regex: /\|<|\|-|::/, token: "operator" },
+            { regex: /\|-|::/, token: "operator" },
 
             // Single-character operators
             { regex: /[<>!+\-*\/%^&|@#=]/, token: "operator" },

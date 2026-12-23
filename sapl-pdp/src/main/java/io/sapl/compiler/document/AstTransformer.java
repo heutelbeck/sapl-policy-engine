@@ -702,14 +702,7 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     public AstNode visitEnvAttributeBasic(EnvAttributeBasicContext ctx) {
         val attrCtx = ctx.basicEnvironmentAttribute();
         return buildAttributeAccess(attrCtx.functionIdentifier(), attrCtx.arguments(), attrCtx.attributeFinderOptions,
-                false, attrCtx.step(), ctx);
-    }
-
-    @Override
-    public AstNode visitEnvHeadAttributeBasic(EnvHeadAttributeBasicContext ctx) {
-        val attrCtx = ctx.basicEnvironmentHeadAttribute();
-        return buildAttributeAccess(attrCtx.functionIdentifier(), attrCtx.arguments(), attrCtx.attributeFinderOptions,
-                true, attrCtx.step(), ctx);
+                attrCtx.step(), ctx);
     }
 
     @Override
@@ -828,11 +821,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         // SAPLValidator refuses an attribute finder step in a filter target when a
         // document is parsed. This guard keeps a transformer run without the validator
         // from building a path with it.
-        case AttributeFinderDotStepContext c     ->
-            throw new DocumentValidationException(attributeInFilterTarget(), loc);
-        case HeadAttributeFinderDotStepContext c ->
-            throw new DocumentValidationException(attributeInFilterTarget(), loc);
-        default                                  ->
+        case AttributeFinderDotStepContext c -> throw new DocumentValidationException(attributeInFilterTarget(), loc);
+        default                              ->
             throw new DocumentValidationException(DocumentValidationException.INVALID_PARSE_TREE,
                     ERROR_UNKNOWN_PATH_ELEMENT.formatted(ctx.getClass().getSimpleName()), loc);
         };
@@ -1006,11 +996,11 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     }
 
     private Expression buildAttributeAccess(FunctionIdentifierContext nameCtx, ArgumentsContext argsCtx,
-            ExpressionContext optionsCtx, boolean head, List<StepContext> stepCtxs, ParserRuleContext ctx) {
+            ExpressionContext optionsCtx, List<StepContext> stepCtxs, ParserRuleContext ctx) {
         val name      = toQualifiedName(nameCtx);
         val arguments = argsCtx != null ? argsCtx.args.stream().map(this::expr).toList() : List.<Expression>of();
         val options   = optionsCtx != null ? expr(optionsCtx) : null;
-        val base      = new EnvironmentAttribute(name, arguments, options, head, fromContext(ctx));
+        val base      = new EnvironmentAttribute(name, arguments, options, fromContext(ctx));
         return wrapWithSteps(base, stepCtxs);
     }
 
@@ -1025,25 +1015,17 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     private Step buildStep(Expression base, StepContext ctx) {
         val loc = fromContext(ctx);
         return switch (ctx) {
-        case KeyDotStepContext c                 -> new KeyStep(base, idText(c.keyStep().saplId()), loc);
-        case WildcardDotStepContext c            -> new WildcardStep(base, loc);
-        case AttributeFinderDotStepContext c     -> {
+        case KeyDotStepContext c             -> new KeyStep(base, idText(c.keyStep().saplId()), loc);
+        case WildcardDotStepContext c        -> new WildcardStep(base, loc);
+        case AttributeFinderDotStepContext c -> {
             val stepCtx = c.attributeFinderStep();
 
             yield buildAttributeFinderStep(base, stepCtx.functionIdentifier(), stepCtx.arguments(),
-                    stepCtx.attributeFinderOptions, false, ctx);
+                    stepCtx.attributeFinderOptions, ctx);
         }
         case
 
-                HeadAttributeFinderDotStepContext c -> {
-            val stepCtx = c.headAttributeFinderStep();
-
-            yield buildAttributeFinderStep(base, stepCtx.functionIdentifier(), stepCtx.arguments(),
-                    stepCtx.attributeFinderOptions, true, ctx);
-        }
-        case
-
-                RecursiveKeyDotDotStepContext c  ->
+                RecursiveKeyDotDotStepContext c ->
 
             buildRecursiveKeyStep(base, c.recursiveKeyStep(), loc);
         case RecursiveWildcardDotDotStepContext c -> new RecursiveWildcardStep(base, loc);
@@ -1093,11 +1075,11 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     }
 
     private AttributeStep buildAttributeFinderStep(Expression base, FunctionIdentifierContext nameCtx,
-            ArgumentsContext argsCtx, ExpressionContext optionsCtx, boolean head, ParserRuleContext ctx) {
+            ArgumentsContext argsCtx, ExpressionContext optionsCtx, ParserRuleContext ctx) {
         val name      = toQualifiedName(nameCtx);
         val arguments = argsCtx != null ? argsCtx.args.stream().map(this::expr).toList() : List.<Expression>of();
         val options   = optionsCtx != null ? expr(optionsCtx) : null;
-        return new AttributeStep(base, name, arguments, options, head, fromContext(ctx));
+        return new AttributeStep(base, name, arguments, options, fromContext(ctx));
     }
 
 }

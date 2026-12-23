@@ -36,8 +36,6 @@ import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.AttributeDependencies;
-import io.sapl.api.model.CapturedHeadValues;
-import io.sapl.api.model.HeadKey;
 import io.sapl.api.model.Occurrence;
 import io.sapl.api.model.SourceLocation;
 import io.sapl.api.model.Value;
@@ -45,8 +43,6 @@ import io.sapl.compiler.expressions.AttributeCompiler;
 import io.sapl.util.ManualAttributeBroker;
 import lombok.SneakyThrows;
 import lombok.val;
-
-import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -155,49 +151,6 @@ class EvaluationLoopTests {
         start(attributeBindings -> dependenciesOn(A)).close();
 
         assertThat(List.of(broker.opened.get(), broker.closed.get())).containsExactly(1, 1);
-    }
-
-    @Test
-    @DisplayName("head value capture loop: when a head dependency has a value then it is captured and the evaluation is repeated once")
-    void whenAHeadDependencyHasAValueThenItIsCapturedAndTheEvaluationIsRepeated() {
-        val captured    = new CapturedHeadValues();
-        val headKey     = new HeadKey(HeadKey.nextId(), Value.UNDEFINED, Value.UNDEFINED);
-        val binding     = new AttributeBinding(Value.of(1), Instant.EPOCH);
-        val evaluations = new AtomicInteger();
-
-        val result = EvaluationLoop.captureHeadValues(captured, Map.of(A, binding), () -> {
-            evaluations.incrementAndGet();
-            val attributeDependencies = new AttributeDependencies();
-            if (captured.get(headKey) == null) {
-                attributeDependencies.add(A, occurrence());
-                attributeDependencies.addHeadDependency(headKey, A);
-            }
-            return attributeDependencies;
-        }, Function.identity());
-
-        assertThat(List.of(evaluations.get(), result.isEmpty(), captured.get(headKey).binding(), captured.get(A)))
-                .containsExactly(2, true, binding, binding);
-    }
-
-    @Test
-    @DisplayName("head value capture loop: a value already captured for an attribute dependency wins over newer attribute bindings")
-    void whenAValueIsAlreadyCapturedForADependencyThenItWinsOverNewerAttributeBindings() {
-        val captured = new CapturedHeadValues();
-        val first    = new HeadKey(HeadKey.nextId(), Value.UNDEFINED, Value.UNDEFINED);
-        val second   = new HeadKey(HeadKey.nextId(), Value.UNDEFINED, Value.UNDEFINED);
-        val old      = new AttributeBinding(Value.of(1), Instant.EPOCH);
-        val newer    = new AttributeBinding(Value.of(2), Instant.EPOCH.plusSeconds(1));
-
-        captured.capture(headDependency(first), Map.of(A, old));
-        captured.capture(headDependency(second), Map.of(A, newer));
-
-        assertThat(List.of(captured.get(first).binding(), captured.get(second).binding())).containsExactly(old, old);
-    }
-
-    private static AttributeDependencies headDependency(HeadKey headKey) {
-        val attributeDependencies = dependenciesOn(A);
-        attributeDependencies.addHeadDependency(headKey, A);
-        return attributeDependencies;
     }
 
     private static AttributeDependencies dependenciesOn(AttributeFinderInvocation invocation) {

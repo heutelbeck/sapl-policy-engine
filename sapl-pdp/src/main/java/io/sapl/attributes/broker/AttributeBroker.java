@@ -53,8 +53,7 @@ import java.util.Set;
  * <li><b>Attribute dependencies are replaced in full.</b> The listener returns
  * every attribute dependency it has after the notification, not a delta. For
  * ordinary attributes, these are the attributes the evaluation needed or
- * touched, including those that are still unbound. A head attribute finder
- * whose first value is captured is no attribute dependency any more. See {@link
+ * touched, including those that are still unbound. See {@link
  * EvaluationLoop}. Adding an attribute dependency attaches the subscriber to
  * the attribute subscription of its invocation. Removing one releases only the
  * interest of this subscriber. Removal does not change repository data and does

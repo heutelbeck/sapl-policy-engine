@@ -98,7 +98,7 @@ class FunctionSchemaExtensionIntegrationTests {
                 arguments("Attribute - user properties with nested", "policy \"test\" permit subject.<auth.user>.",
                         List.of("username", "roles", "roles[]", "department", "profile", "profile.firstName",
                                 "profile.lastName")),
-                arguments("Environment attribute - user properties", "policy \"test\" permit|<auth.currentUser>.",
+                arguments("Environment attribute - user properties", "policy \"test\" permit <auth.currentUser>.",
                         List.of("username", "department")),
                 arguments("Imported function - short name", "import time.now policy \"test\" permit now().",
                         List.of("year", "month", "day")),

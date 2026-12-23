@@ -101,7 +101,7 @@ public class LibraryProposalsGenerator {
 
     /**
      * Generates schema-based proposals for environment attribute return values.
-     * Called when cursor is at `|<attr>.` position.
+     * Called when cursor is at `<attr>.` position.
      *
      * @param analysis the context analysis containing the attribute name
      * @param sapl the SAPL document parse tree (for import resolution)

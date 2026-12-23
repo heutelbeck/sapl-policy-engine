@@ -25,7 +25,6 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.AttributeDependencies;
-import io.sapl.api.model.CapturedHeadValues;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
@@ -111,14 +110,12 @@ class ConformanceCorpora {
          * The evaluation in which the named attributes of the assignments have
          * their values. With othersUndefined, every other attribute the voters name
          * is undefined, as an attribute is that has no value in the repository.
-         * Otherwise it has no value yet. A head attribute keeps the first value it
-         * is evaluated with.
+         * Otherwise it has no value yet.
          */
         EvaluationContext bound(EvaluationContext unbound, Map<String, Value> assignments, boolean othersUndefined) {
-            val subscription       = unbound.authorizationSubscription();
-            val capturedHeadValues = new CapturedHeadValues();
-            var evaluation         = unbound;
-            var boundBefore        = 0;
+            val subscription = unbound.authorizationSubscription();
+            var evaluation   = unbound;
+            var boundBefore  = 0;
             while (true) {
                 val named    = named(evaluation);
                 val bindings = new HashMap<AttributeFinderInvocation, AttributeBinding>();
@@ -133,12 +130,11 @@ class ConformanceCorpora {
                         bindings.put(invocation, new AttributeBinding(value, Instant.EPOCH));
                     }
                 }
-                val captured = capturedHeadValues.capture(named, bindings);
-                if (bindings.size() == boundBefore && !captured) {
+                if (bindings.size() == boundBefore) {
                     return evaluation;
                 }
                 boundBefore = bindings.size();
-                evaluation  = unbound.withAttributeBindings(bindings).withCapturedHeadValues(capturedHeadValues);
+                evaluation  = unbound.withAttributeBindings(bindings);
             }
         }
 
@@ -155,14 +151,13 @@ class ConformanceCorpora {
 
     /**
      * Whether an assignment is the value of this read of an attribute. An
-     * assignment names an environment attribute, a leading ^ marks the read of
-     * its first value, and @element.&lt;name(elements)&gt; names an attribute of
+     * assignment names an environment attribute, and
+     * @element.&lt;name(elements)&gt; names an attribute of
      * an element of the subscription read with elements of the subscription as
      * arguments.
      */
-    static boolean isAssigned(String assigned, AttributeFinderInvocation invocation,
+    static boolean isAssigned(String name, AttributeFinderInvocation invocation,
             AuthorizationSubscription subscription) {
-        val name = assigned.startsWith("^") ? assigned.substring(1) : assigned;
         if (!name.startsWith("@")) {
             return invocation.entity() == null && invocation.attributeName().full().equals(name);
         }

@@ -152,10 +152,6 @@
           "match": "#"
         },
         {
-          "name": "keyword.operator.head-attribute.sapl",
-          "match": "\\|<"
-        },
-        {
           "name": "keyword.operator.recursive-descent.sapl",
           "match": "\\.\\."
         },

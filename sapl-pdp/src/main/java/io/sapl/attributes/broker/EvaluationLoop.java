@@ -29,7 +29,6 @@ import org.jspecify.annotations.Nullable;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.AttributeDependencies;
-import io.sapl.api.model.CapturedHeadValues;
 import io.sapl.attributes.broker.AttributeBroker.AttributeDependenciesSubscription;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -136,43 +135,6 @@ public final class EvaluationLoop<R> implements AutoCloseable {
                     loop::onAttributeBindings);
         }
         return loop;
-    }
-
-    /**
-     * Head value capture loop. Evaluates until an evaluation reports no head
-     * dependency whose value is known.
-     * <p>
-     * An evaluation can meet a head attribute finder whose attribute
-     * dependency has a value by now. That value is captured and the evaluation
-     * is repeated against the same attribute bindings. The head attribute
-     * finder then returns its captured head value and reports no dependencies,
-     * neither its own nor those of its entity and arguments.
-     * <p>
-     * The repetition is a shortcut. Without it the same evaluation would only
-     * follow after another evaluation iteration through the attribute broker,
-     * and never if no further value arrives. Until then the attribute
-     * subscriptions below the head attribute finder would stay open.
-     * <p>
-     * Each repetition captures at least one value, and a policy has finitely
-     * many head attribute finders, so the loop ends.
-     *
-     * @param <R> the result of an evaluation
-     * @param capturedHeadValues the captured head values of the authorization
-     * subscription. Captured values are added to them
-     * @param attributeBindings the attribute bindings to evaluate against
-     * @param evaluation evaluates against the attribute bindings and the
-     * captured head values
-     * @param attributeDependenciesOf the dependencies of an evaluation result
-     * @return the result of the last evaluation
-     */
-    public static <R> R captureHeadValues(CapturedHeadValues capturedHeadValues,
-            Map<AttributeFinderInvocation, AttributeBinding> attributeBindings, Supplier<R> evaluation,
-            Function<R, AttributeDependencies> attributeDependenciesOf) {
-        R result;
-        do {
-            result = evaluation.get();
-        } while (capturedHeadValues.capture(attributeDependenciesOf.apply(result), attributeBindings));
-        return result;
     }
 
     /**

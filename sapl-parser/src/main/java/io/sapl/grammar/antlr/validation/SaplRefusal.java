@@ -574,7 +574,7 @@ final class SaplRefusal {
                         .formatted(tokens.text(refused, tokens.at(closing - 1)).strip()));
             }
         }
-        if ((previousIs(LT) || previousIs(PIPE_LT)) && expectsAName()) {
+        if (previousIs(LT) && expectsAName()) {
             return atPrevious(ERROR_MISSING_ATTRIBUTE_FINDER_NAME);
         }
         return missingInFilter().or(() -> {
@@ -706,8 +706,7 @@ final class SaplRefusal {
 
     private boolean atEndOfAttributeFinder() {
         val inAttributeFinder = inRule(SAPLParser.RULE_attributeFinderStep)
-                || inRule(SAPLParser.RULE_headAttributeFinderStep) || inRule(SAPLParser.RULE_basicEnvironmentAttribute)
-                || inRule(SAPLParser.RULE_basicEnvironmentHeadAttribute);
+                || inRule(SAPLParser.RULE_basicEnvironmentAttribute);
         return inAttributeFinder && expected.contains(GT)
                 && context.getRuleContext(FunctionIdentifierContext.class, 0) != null;
     }

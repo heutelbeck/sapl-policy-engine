@@ -178,7 +178,6 @@ basic
     | basicRelative                 # relativeBasic
     | basicRelativeLocation         # relativeLocationBasic
     | basicEnvironmentAttribute     # envAttributeBasic
-    | basicEnvironmentHeadAttribute # envHeadAttributeBasic
     ;
 
 basicGroup
@@ -195,10 +194,6 @@ basicFunction
 
 basicEnvironmentAttribute
     : LT functionIdentifier arguments? (LBRACKET attributeFinderOptions=expression RBRACKET)? GT step*
-    ;
-
-basicEnvironmentHeadAttribute
-    : PIPE_LT functionIdentifier arguments? (LBRACKET attributeFinderOptions=expression RBRACKET)? GT step*
     ;
 
 functionIdentifier
@@ -223,7 +218,6 @@ arguments
 
 step
     : DOT attributeFinderStep          # attributeFinderDotStep
-    | DOT headAttributeFinderStep      # headAttributeFinderDotStep
     | DOT keyStep                      # keyDotStep
     | DOT wildcardStep                 # wildcardDotStep
     | LBRACKET subscript RBRACKET      # bracketStep
@@ -253,10 +247,6 @@ wildcardStep
 
 attributeFinderStep
     : LT functionIdentifier arguments? (LBRACKET attributeFinderOptions=expression RBRACKET)? GT
-    ;
-
-headAttributeFinderStep
-    : PIPE_LT functionIdentifier arguments? (LBRACKET attributeFinderOptions=expression RBRACKET)? GT
     ;
 
 recursiveKeyStep

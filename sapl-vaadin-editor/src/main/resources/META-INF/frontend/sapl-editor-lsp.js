@@ -221,7 +221,7 @@ const saplLanguage = StreamLanguage.define({
         if (stream.match(/\b(true|false|null|undefined)\b/)) return 'atom';
         if (stream.match(/\b(first|priority|unanimous|strict|unique|or|abstain|errors|propagate)\b/)) return 'keyword';
         if (stream.match(/[a-zA-Z_$][a-zA-Z_$0-9]*/)) return 'variableName';
-        if (stream.match(/\|\-|::|==|!=|=~|<=|>=|\|\<|\|\||&&/)) return 'operator';
+        if (stream.match(/\|\-|::|==|!=|=~|<=|>=|\|\||&&/)) return 'operator';
         if (stream.match(/[+\-*/%<>=!&|^~?:@#]+/)) return 'operator';
         stream.next();
         return null;
@@ -1084,14 +1084,14 @@ class SaplEditorLsp extends LitElement {
         }
 
         // Check for LSP trigger characters and word patterns
-        // Trigger on: '.', '<', '|<', or word characters (for prefix matching)
-        const attrMatch = context.matchBefore(/\|?<[\w.]*$/);
+        // Trigger on: '.', '<', or word characters (for prefix matching)
+        const attrMatch = context.matchBefore(/<[\w.]*$/);
         const dotMatch = context.matchBefore(/\.[\w]*$/);
         const wordMatch = context.matchBefore(/[\w]+$/);
 
         // Only request completions if:
         // 1. Explicit request (Ctrl+Space)
-        // 2. Attribute trigger (< or |<)
+        // 2. Attribute trigger (<)
         // 3. Dot trigger (.)
         // 4. At least 1 character of word prefix
         const isTrigger = attrMatch || dotMatch;
@@ -1124,7 +1124,7 @@ class SaplEditorLsp extends LitElement {
             // Determine default 'from' position based on context (used if no TextEdit)
             let defaultFrom;
             if (attrMatch) {
-                // Include the < or |< in replacement range
+                // Include the < in replacement range
                 defaultFrom = attrMatch.from;
             } else {
                 // Use general word match including dots for qualified names

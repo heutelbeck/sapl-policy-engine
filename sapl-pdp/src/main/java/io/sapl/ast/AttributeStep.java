@@ -23,13 +23,12 @@ import lombok.NonNull;
 import java.util.List;
 
 /**
- * Attribute finder step: {@code base.<name>} or {@code base.|<name>}
+ * Attribute finder step: {@code base.<name>}
  *
  * @param base the expression to access attribute from
  * @param name qualified attribute name
  * @param arguments attribute arguments, empty list if none
  * @param options attribute finder options expression, or null if none
- * @param head true for head attribute finder
  * @param location source location
  */
 public record AttributeStep(
@@ -37,7 +36,6 @@ public record AttributeStep(
         @NonNull QualifiedName name,
         @NonNull List<Expression> arguments,
         Expression options,
-        boolean head,
         @NonNull SourceLocation location) implements Step {
 
     public AttributeStep {

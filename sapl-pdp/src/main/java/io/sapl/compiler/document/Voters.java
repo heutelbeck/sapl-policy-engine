@@ -19,7 +19,6 @@ package io.sapl.compiler.document;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
-import io.sapl.api.model.CapturedHeadValues;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
@@ -34,21 +33,15 @@ public class Voters {
 
     /**
      * The attribute bindings an evaluation read: those of the attribute broker
-     * for its attribute dependencies and, for the attributes a head attribute
-     * finder read from the captured head values, the captured ones. This is
-     * what the trace of a decision shows.
-     * <p>
-     * Where an attribute is read both from the attribute bindings and from the
-     * captured head values, the binding of the attribute broker is shown.
+     * for its attribute dependencies. This is what the trace of a decision
+     * shows.
      *
      * @param result the result of the evaluation
      * @param attributeBindings the attribute bindings of the attribute broker
-     * @param capturedHeadValues the captured head values of the authorization
-     * subscription
      * @return the attribute bindings to show for the evaluation
      */
     public static Map<AttributeFinderInvocation, AttributeBinding> readAttributeBindings(VoteResult result,
-            Map<AttributeFinderInvocation, AttributeBinding> attributeBindings, CapturedHeadValues capturedHeadValues) {
+            Map<AttributeFinderInvocation, AttributeBinding> attributeBindings) {
         val attributeDependencies = result.attributeDependencies();
         val read                  = new HashMap<AttributeFinderInvocation, AttributeBinding>(
                 attributeDependencies.size());
@@ -56,12 +49,6 @@ public class Voters {
             val binding = attributeBindings.get(invocation);
             if (binding != null) {
                 read.put(invocation, binding);
-            }
-        }
-        for (val invocation : attributeDependencies.capturedReads()) {
-            val captured = capturedHeadValues.get(invocation);
-            if (captured != null) {
-                read.putIfAbsent(invocation, captured);
             }
         }
         return read;

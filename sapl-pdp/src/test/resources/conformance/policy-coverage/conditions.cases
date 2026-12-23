@@ -242,20 +242,20 @@ first {"decision":"DENY","obligations":[],"advice":[]}
 hits 0
 
 === a badge lookup keeps its receiver and the room passed as its argument
-policy "badge access" permit subject.<office.badge(resource)>; |<office.open>;
+policy "badge access" permit subject.<office.badge(resource)>; <office.open>;
 ---
-given @subject.<office.badge(resource)>=true ^office.open=true
+given @subject.<office.badge(resource)>=true office.open=true
 lazy {"decision":"PERMIT","obligations":[],"advice":[]}
-hits 2 0@29:61=true 1@63:77=true
-reads ^office.open@63 office.badge@36
+hits 2 0@29:61=true 1@63:76=true
+reads office.badge@36 office.open@63
 first {"decision":"PERMIT","obligations":[],"advice":[]}
-hits 2 0@29:61=true 1@63:77=true
+hits 2 0@29:61=true 1@63:76=true
 eager {"decision":"PERMIT","obligations":[],"advice":[]}
-hits 2 0@29:61=true 1@63:77=true
-reads ^office.open@63 office.badge@36
+hits 2 0@29:61=true 1@63:76=true
+reads office.badge@36 office.open@63
 first {"decision":"PERMIT","obligations":[],"advice":[]}
-hits 2 0@29:61=true 1@63:77=true
-given @subject.<office.badge(resource)>=false ^office.open=true
+hits 2 0@29:61=true 1@63:76=true
+given @subject.<office.badge(resource)>=false office.open=true
 lazy {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
 hits 2 0@29:61=false
 reads office.badge@36
@@ -266,14 +266,14 @@ hits 2 0@29:61=false
 reads office.badge@36
 first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
 hits 2 0@29:61=false
-given @subject.<office.badge(action)>=true ^office.open=false
+given @subject.<office.badge(action)>=true office.open=false
 lazy pending
 hits 2
 reads office.badge@36
 first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
-hits 2 0@29:61=error 1@63:77=false
+hits 2 0@29:61=error 1@63:76=false
 eager pending
 hits 2
 reads office.badge@36
 first {"decision":"NOT_APPLICABLE","obligations":[],"advice":[]}
-hits 2 0@29:61=error 1@63:77=false
+hits 2 0@29:61=error 1@63:76=false

@@ -21,7 +21,6 @@ import java.time.Instant;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
-import io.sapl.api.model.CapturedHeadValues;
 import io.sapl.api.model.StreamOperator;
 import io.sapl.api.model.Unbound;
 import io.sapl.api.model.ErrorValue;
@@ -82,10 +81,10 @@ class AttributeCompilerTests {
         final ThrowingCallable compile;
         if (withEntity) {
             val attribute = new AttributeStep(new Literal(Value.of("alice"), TEST_LOCATION), name, List.of(), null,
-                    false, TEST_LOCATION);
+                    TEST_LOCATION);
             compile = () -> compileAttributeStep(attribute, ctx);
         } else {
-            val attribute = new EnvironmentAttribute(name, List.of(), null, false, TEST_LOCATION);
+            val attribute = new EnvironmentAttribute(name, List.of(), null, TEST_LOCATION);
             compile = () -> compileEnvironmentAttribute(attribute, ctx);
         }
 
@@ -163,41 +162,6 @@ class AttributeCompilerTests {
         val invocation = evaluate("<test.attr>").with("test.attr", Value.of("ok")).onlyInvocation();
 
         assertThat(invocation.attributeRepository()).isNull();
-    }
-
-    @Test
-    @DisplayName("when a head attribute finder is evaluated for different relative values then each evaluation holds its own first value")
-    void whenAHeadAttributeFinderIsEvaluatedForDifferentRelativeValuesThenEachEvaluationHoldsItsOwnFirstValue() {
-        // An each filter evaluates one head attribute finder once per element.
-        val head     = (StreamOperator) compileExpression("|<test.attr(@)>");
-        val captured = new CapturedHeadValues();
-        val forX     = evaluationContext().withRelativeValue(Value.of("x"), Value.of(0))
-                .withCapturedHeadValues(captured);
-        val forY     = evaluationContext().withRelativeValue(Value.of("y"), Value.of(1))
-                .withCapturedHeadValues(captured);
-        val waitingX = head.evaluate(forX).attributeDependencies();
-        val waitingY = head.evaluate(forY).attributeDependencies();
-        val x        = waitingX.invocations().iterator().next();
-        val y        = waitingY.invocations().iterator().next();
-
-        captured.capture(waitingX, Map.of(x, new AttributeBinding(Value.of(1), Instant.EPOCH)));
-        captured.capture(waitingY, Map.of(y, new AttributeBinding(Value.of(2), Instant.EPOCH)));
-        val heldX = head.evaluate(forX);
-        val heldY = head.evaluate(forY);
-
-        assertThat(List.<Object>of(x.arguments(), y.arguments(), heldX.result(), heldY.result(),
-                heldX.attributeDependencies().isEmpty(), heldY.attributeDependencies().isEmpty()))
-                .containsExactly(List.of(Value.of("x")), List.of(Value.of("y")), Value.of(1), Value.of(2), true, true);
-    }
-
-    @Test
-    @DisplayName("when head environment attribute then bound value returned and reported as head dependency")
-    void whenHeadEnvironmentAttributeThenBoundValueReturnedAndReportedAsHeadDependency() {
-        val eval = evaluate("|<test.attr>").with("test.attr", Value.of(1));
-
-        assertThat(eval).satisfies(e -> assertThat(e.value()).isEqualTo(Value.of(1)),
-                e -> assertThat(e.result().attributeDependencies().headDependencies().values())
-                        .containsExactly(e.onlySubscriptionKey()));
     }
 
     @Test

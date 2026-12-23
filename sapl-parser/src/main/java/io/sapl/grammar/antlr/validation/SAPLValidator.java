@@ -33,10 +33,7 @@ import io.sapl.grammar.antlr.SAPLLexer;
 import io.sapl.grammar.antlr.SAPLParser.AttributeFinderDotStepContext;
 import io.sapl.grammar.antlr.SAPLParser.AttributeFinderStepContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentAttributeContext;
-import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentHeadAttributeContext;
 import io.sapl.grammar.antlr.SAPLParser.FilterStatementContext;
-import io.sapl.grammar.antlr.SAPLParser.HeadAttributeFinderDotStepContext;
-import io.sapl.grammar.antlr.SAPLParser.HeadAttributeFinderStepContext;
 import io.sapl.grammar.antlr.SAPLParser.ImportStatementContext;
 import io.sapl.grammar.antlr.SAPLParser.PolicyContext;
 import io.sapl.grammar.antlr.SAPLParser.PolicyOnlyElementContext;
@@ -166,10 +163,6 @@ public class SAPLValidator {
                 val attribute = finder.attributeFinderStep();
                 errorConsumer.accept(ValidationError.fromTokens(ERROR_ATTRIBUTE_IN_FILTER_TARGET, attribute.getStart(),
                         attribute.getStop()));
-            } else if (step instanceof HeadAttributeFinderDotStepContext finder) {
-                val attribute = finder.headAttributeFinderStep();
-                errorConsumer.accept(ValidationError.fromTokens(ERROR_ATTRIBUTE_IN_FILTER_TARGET, attribute.getStart(),
-                        attribute.getStop()));
             }
         }
     }
@@ -237,17 +230,7 @@ public class SAPLValidator {
             }
 
             @Override
-            public void enterBasicEnvironmentHeadAttribute(BasicEnvironmentHeadAttributeContext context) {
-                report(context, context.GT());
-            }
-
-            @Override
             public void enterAttributeFinderStep(AttributeFinderStepContext context) {
-                report(context, context.GT());
-            }
-
-            @Override
-            public void enterHeadAttributeFinderStep(HeadAttributeFinderStepContext context) {
                 report(context, context.GT());
             }
 

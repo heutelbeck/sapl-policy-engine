@@ -609,7 +609,7 @@ An environment attribute finder is an attribute finder intended for accessing in
 
 All attribute finders may be followed by arbitrary selection steps.
 
-In some scenarios, it may not be the right thing to subscribe to attributes, but to just retrieve the data once on subscription time. For this, SAPL offers the head operator for both standard and environment attributes. Prepending the pipe symbol `|` in front of an attribute finder step will only return the first value returned by the attribute finder. E.g.: `subject.id.|<geo.location>`. However, such an attribute may still return a stream if used with nested attributes which do not employ the head operator.
+An attribute finder always subscribes to its attribute. A value that must stay the same for a whole authorization subscription, e.g., the time the authorization started, is not an attribute. The PEP supplies it in the authorization subscription, e.g., in its environment object.
 
 
 > Assuming a doctor should only be allowed to access patient data from patients on her unit. The following expression retrieves the unit (attribute finder `hospital_units.by_patientid`) by the requested patient id (`action.patientid`) and selects the id of the supervising doctor (`.doctorid`):

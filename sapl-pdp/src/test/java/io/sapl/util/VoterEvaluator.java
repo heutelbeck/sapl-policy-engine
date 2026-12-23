@@ -26,7 +26,6 @@ import io.sapl.compiler.document.StreamVoter;
 import io.sapl.compiler.document.Vote;
 import io.sapl.compiler.document.Voter;
 import lombok.experimental.UtilityClass;
-import io.sapl.api.model.CapturedHeadValues;
 import io.sapl.attributes.broker.EvaluationLoop;
 import io.sapl.compiler.document.VoteResult;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
@@ -52,18 +51,15 @@ public class VoterEvaluator {
     }
 
     public static Stream<Vote> evaluate(Voter voter, EvaluationContext baseCtx, AttributeBroker broker) {
-        val stream             = new LatestSlotStream<Vote>();
-        val capturedHeadValues = new CapturedHeadValues();
-        val loop               = EvaluationLoop.start(broker, "vt-voter-" + UUID.randomUUID(),
-                bindings -> EvaluationLoop.captureHeadValues(capturedHeadValues, bindings,
-                        () -> MultiplexingBlockingPolicyDecisionPoint.evaluateVoter(voter,
-                                baseCtx.withAttributeBindings(bindings).withCapturedHeadValues(capturedHeadValues)),
-                        VoteResult::attributeDependencies),
+        val stream = new LatestSlotStream<Vote>();
+        val loop   = EvaluationLoop.start(broker, "vt-voter-" + UUID.randomUUID(),
+                bindings -> MultiplexingBlockingPolicyDecisionPoint.evaluateVoter(voter,
+                        baseCtx.withAttributeBindings(bindings)),
                 VoteResult::attributeDependencies, (result, bindings) -> {
-                                           if (result.vote() != null) {
-                                               stream.put(result.vote());
-                                           }
-                                       },
+                               if (result.vote() != null) {
+                                   stream.put(result.vote());
+                               }
+                           },
                 failure -> stream.complete(), stream::complete);
         stream.onClose(loop::close);
         return stream;

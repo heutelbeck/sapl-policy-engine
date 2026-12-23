@@ -25,7 +25,6 @@ import io.sapl.compiler.document.VoteResultWithCoverage;
 import io.sapl.compiler.policy.CoverageVoter;
 import lombok.experimental.UtilityClass;
 import io.sapl.api.model.AttributeDependencies;
-import io.sapl.api.model.CapturedHeadValues;
 import io.sapl.attributes.broker.EvaluationLoop;
 import java.util.function.Function;
 import lombok.val;
@@ -53,15 +52,10 @@ public class CoverageEvaluator {
     public static Stream<VoteResultWithCoverage> evaluate(CoverageVoter voter, EvaluationContext baseCtx,
             AttributeBroker broker) {
         val                                                     stream                  = new QueueStream<VoteResultWithCoverage>();
-        val                                                     capturedHeadValues      = new CapturedHeadValues();
         Function<VoteResultWithCoverage, AttributeDependencies> attributeDependenciesOf = result -> result.voteResult()
                 .attributeDependencies();
         val                                                     loop                    = EvaluationLoop.start(broker,
-                "vt-cov-" + UUID.randomUUID(),
-                bindings -> EvaluationLoop.captureHeadValues(capturedHeadValues, bindings,
-                        () -> voter.evaluate(
-                                baseCtx.withAttributeBindings(bindings).withCapturedHeadValues(capturedHeadValues)),
-                        attributeDependenciesOf),
+                "vt-cov-" + UUID.randomUUID(), bindings -> voter.evaluate(baseCtx.withAttributeBindings(bindings)),
                 attributeDependenciesOf, (result, bindings) -> {
                                                                                                     // A result without
                                                                                                     // a vote still

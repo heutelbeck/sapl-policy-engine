@@ -116,7 +116,7 @@ public class CsvFunctionLibrary {
                         "user": subject.username,
                         "action": action.name,
                         "resource": resource.id,
-                        "timestamp": |<time.now>
+                        "timestamp": environment.currentDateTime
                     }])
                 }
             ```

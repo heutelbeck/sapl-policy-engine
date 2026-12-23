@@ -27,7 +27,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
-import io.sapl.api.model.CapturedHeadValues;
 import io.sapl.api.model.CompiledExpression;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.EvaluationContext;
@@ -81,8 +80,6 @@ class StreamRoundsConformanceTests {
         }
     }
 
-    private record Given(List<Map.Entry<Attribute, Value>> live, List<Map.Entry<Attribute, Value>> head) {}
-
     @Test
     @DisplayName("expressions that read attributes come to what the corpus states in every round")
     void whenExpressionsReadTheAttributeValuesOfARoundThenTheyComeToWhatTheCorpusStates() {
@@ -98,7 +95,7 @@ class StreamRoundsConformanceTests {
                 rounds++;
                 val evaluation = round(operator, given(givenLine, roundCase));
                 val stated     = lines.next() + " | " + lines.next();
-                val yielded    = resultLine(evaluation.result()) + " | " + readsLine(evaluation, roundCase.document());
+                val yielded    = resultLine(evaluation.result()) + " | " + readsLine(evaluation);
                 if (!stated.equals(yielded)) {
                     failures.put(roundCase.origin() + " " + givenLine,
                             "stated %s, yielded %s".formatted(stated, yielded));
@@ -123,9 +120,9 @@ class StreamRoundsConformanceTests {
         return new Attribute(name, invocations.iterator().next());
     }
 
-    private static Given given(String line, Case roundCase) {
+    private static List<Map.Entry<Attribute, Value>> given(String line, Case roundCase) {
         assertThat(line).as(roundCase.origin()).startsWith("given");
-        val given = new Given(new ArrayList<>(), new ArrayList<>());
+        val given = new ArrayList<Map.Entry<Attribute, Value>>();
         for (val assignment : line.substring("given".length()).trim().split(" ")) {
             if (assignment.isEmpty()) {
                 continue;
@@ -133,13 +130,7 @@ class StreamRoundsConformanceTests {
             val separator = assignment.lastIndexOf('=');
             val name      = assignment.substring(0, separator);
             val value     = observed(assignment.substring(separator + 1));
-            if (name.startsWith("^")) {
-                given.head().add(Map.entry(attribute(name.substring(1), roundCase), value));
-            } else if (name.startsWith("@") && name.contains("|<")) {
-                given.head().add(Map.entry(attribute(name, roundCase), value));
-            } else {
-                given.live().add(Map.entry(attribute(name, roundCase), value));
-            }
+            given.add(Map.entry(attribute(name, roundCase), value));
         }
         return given;
     }
@@ -158,18 +149,13 @@ class StreamRoundsConformanceTests {
      * Evaluates until the attributes the evaluation reads hold every value the
      * round gives, as an attribute broker notifies with values.
      */
-    private static StreamEvaluation round(StreamOperator operator, Given given) {
+    private static StreamEvaluation round(StreamOperator operator, List<Map.Entry<Attribute, Value>> given) {
         var bindings = new HashMap<AttributeFinderInvocation, AttributeBinding>();
-        val heads    = new CapturedHeadValues();
         while (true) {
-            val evaluation   = operator
-                    .evaluate(CONTEXT.withAttributeBindings(Map.copyOf(bindings)).withCapturedHeadValues(heads));
-            val dependencies = evaluation.attributeDependencies();
-            val next         = new HashMap<>(bindings);
-            next.putAll(bindingsOf(given.live(), dependencies.invocations()));
-            val captured = heads.capture(dependencies,
-                    bindingsOf(given.head(), dependencies.headDependencies().values()));
-            if (next.equals(bindings) && !captured) {
+            val evaluation = operator.evaluate(CONTEXT.withAttributeBindings(Map.copyOf(bindings)));
+            val next       = new HashMap<>(bindings);
+            next.putAll(bindingsOf(given, evaluation.attributeDependencies().invocations()));
+            if (next.equals(bindings)) {
                 return evaluation;
             }
             bindings = next;
@@ -185,27 +171,15 @@ class StreamRoundsConformanceTests {
         };
     }
 
-    private static String readsLine(StreamEvaluation evaluation, String source) {
+    private static String readsLine(StreamEvaluation evaluation) {
         val reads = new ArrayList<String>();
         for (val read : evaluation.attributeDependencies().reads().entrySet()) {
             for (val occurrence : read.getValue()) {
-                val start = occurrence.location().start();
-                val head  = isHeadAttributeFinder(source, start) ? "^" : "";
-                reads.add(head + read.getKey().attributeName().full() + "@" + start);
+                reads.add(read.getKey().attributeName().full() + "@" + occurrence.location().start());
             }
         }
         reads.sort(null);
         reads.addFirst("reads");
         return String.join(" ", reads);
-    }
-
-    /**
-     * Whether the place of a read is a head attribute finder, written
-     * {@code |<...>}. The place of a finder on a value starts with the dot before
-     * it.
-     */
-    private static boolean isHeadAttributeFinder(String source, int start) {
-        val place = source.substring(start);
-        return (place.startsWith(".") ? place.substring(1) : place).startsWith("|");
     }
 }

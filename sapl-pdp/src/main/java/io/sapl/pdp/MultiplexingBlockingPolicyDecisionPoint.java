@@ -24,7 +24,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
-import java.util.HashMap;
 
 import java.util.List;
 import java.util.Map;
@@ -40,7 +39,6 @@ import java.util.function.Function;
 
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.AttributeDependencies;
-import io.sapl.api.model.CapturedHeadValues;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.pdp.AuthorizationDecision;
@@ -764,9 +762,6 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * connects it to an output stream. This is the one place where the PDP
      * evaluates over time, for plain votes, traced votes and votes with
      * coverage alike.
-     * <p>
-     * Every evaluation runs through the head value capture loop with the
-     * captured head values of this authorization subscription.
      *
      * @param <R> the result of an evaluation
      * @param <T> what the output stream carries
@@ -786,15 +781,10 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
             BiFunction<R, Map<AttributeFinderInvocation, AttributeBinding>, T> output, Function<Vote, T> outputOfError,
             Consumer<T> put, Runnable complete, Consumer<Runnable> onClose) {
         val                                baseCtx                 = evaluationContext(pdp, sub, subscriptionId);
-        val                                capturedHeadValues      = new CapturedHeadValues();
         Function<R, AttributeDependencies> attributeDependenciesOf = result -> voteResultOf.apply(result)
                 .attributeDependencies();
         val                                loop                    = EvaluationLoop.start(attributeBroker,
-                subscriptionId,
-                attributeBindings -> EvaluationLoop.captureHeadValues(capturedHeadValues, attributeBindings,
-                        () -> evaluate.apply(baseCtx.withAttributeBindings(attributeBindings)
-                                .withCapturedHeadValues(capturedHeadValues)),
-                        attributeDependenciesOf),
+                subscriptionId, attributeBindings -> evaluate.apply(baseCtx.withAttributeBindings(attributeBindings)),
                 attributeDependenciesOf, (result, attributeBindings) -> {
                                                                                val voteResult = voteResultOf
                                                                                        .apply(result);
@@ -802,8 +792,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
                                                                                    put.accept(output.apply(result,
                                                                                            Voters.readAttributeBindings(
                                                                                                    voteResult,
-                                                                                                   attributeBindings,
-                                                                                                   capturedHeadValues)));
+                                                                                                   attributeBindings)));
                                                                                } else if (voteResult
                                                                                        .attributeDependencies()
                                                                                        .isEmpty()) {
@@ -822,33 +811,26 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      *
      * @param result the result of the evaluation
      * @param attributeBindings the attribute bindings the evaluation had
-     * @param capturedHeadValues the head values the evaluation captured
      * @param timestampSource the source of the timestamp of the vote
      * @return the traced vote
      */
     private static TracedVote buildTracedVote(VoteResult result,
-            Map<AttributeFinderInvocation, AttributeBinding> attributeBindings, CapturedHeadValues capturedHeadValues,
-            InstantSource timestampSource) {
+            Map<AttributeFinderInvocation, AttributeBinding> attributeBindings, InstantSource timestampSource) {
         return new TracedVote(result.vote(), timestampSource.instant(), result.attributeDependencies().reads(),
-                Voters.readAttributeBindings(result, attributeBindings, capturedHeadValues));
+                Voters.readAttributeBindings(result, attributeBindings));
     }
 
     private Stream<MultiAuthorizationDecision> multiVoteStream(List<MultiSubscriptionElement> elements, CompiledPdp pdp,
             String subscriptionId, List<DecisionInterceptor> interceptors) {
         val out      = new LatestSlotStream<MultiAuthorizationDecision>();
         val observer = perElementObserver(interceptors);
-        // Every contained authorization subscription has captured head values of its own. The ids
-        // of the head attribute finders are the same for all of them, because they evaluate the
-        // same compiled policies.
-        val capturedHeadValues = new HashMap<String, CapturedHeadValues>();
-        val loop               = EvaluationLoop.start(attributeBroker, subscriptionId,
-                attributeBindings -> evaluateElements(elements, pdp, attributeBindings, capturedHeadValues,
-                        timestampSource, observer),
+        val loop     = EvaluationLoop.start(attributeBroker, subscriptionId,
+                attributeBindings -> evaluateElements(elements, pdp, attributeBindings, timestampSource, observer),
                 MultiEvaluation::attributeDependencies, (evaluation, attributeBindings) -> {
-                                           if (evaluation.decision() != null) {
-                                               out.put(evaluation.decision());
-                                           }
-                                       },
+                                 if (evaluation.decision() != null) {
+                                     out.put(evaluation.decision());
+                                 }
+                             },
                 failure -> out.put(indeterminateFor(elements, errorVote(pdp, ERROR_EVALUATOR_THREW), interceptors)),
                 out::complete);
         out.onClose(loop::close);
@@ -870,19 +852,15 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
 
     /**
      * Evaluates every contained authorization subscription of a
-     * multi-subscription against the same attribute bindings. Each one runs
-     * through the head value capture loop with captured head values of its
-     * own. If one of them has no decision yet, there is no decision for the
-     * multi-subscription. Its dependencies still count, also those of the
-     * contained authorization subscriptions after it.
+     * multi-subscription against the same attribute bindings. If one of them
+     * has no decision yet, there is no decision for the multi-subscription.
+     * Its dependencies still count, also those of the contained authorization
+     * subscriptions after it.
      *
-     * @param items the contained authorization subscriptions
+     * @param elements the contained authorization subscriptions
      * @param pdp the compiled PDP configuration
-     * @param subscriptionId the id of the multi-subscription
      * @param attributeBindings the attribute bindings all of them are evaluated
      * against
-     * @param capturedHeadValues the captured head values of each contained
-     * authorization subscription, by its id
      * @param timestampSource the source of the timestamps of the traced votes
      * @param perSubTraceObserver gets the traced vote of each contained
      * authorization subscription and returns the decision to hand out, or
@@ -890,31 +868,17 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * @return the decisions and the dependencies of all contained authorization
      * subscriptions
      */
-    private static MultiEvaluation evaluateAll(List<IdentifiableAuthorizationSubscription> items, CompiledPdp pdp,
-            String subscriptionId, Map<AttributeFinderInvocation, AttributeBinding> attributeBindings,
-            Map<String, CapturedHeadValues> capturedHeadValues, InstantSource timestampSource,
-            @Nullable BiFunction<TracedVote, IdentifiableAuthorizationSubscription, AuthorizationDecision> perSubTraceObserver) {
-        val elements = items.stream().map(item -> new MultiSubscriptionElement(item, subscriptionId)).toList();
-        return evaluateElements(elements, pdp, attributeBindings, capturedHeadValues, timestampSource,
-                perSubTraceObserver == null ? null
-                        : (trace, element) -> perSubTraceObserver.apply(trace, element.item()));
-    }
-
     private static MultiEvaluation evaluateElements(List<MultiSubscriptionElement> elements, CompiledPdp pdp,
-            Map<AttributeFinderInvocation, AttributeBinding> attributeBindings,
-            Map<String, CapturedHeadValues> capturedHeadValues, InstantSource timestampSource,
+            Map<AttributeFinderInvocation, AttributeBinding> attributeBindings, InstantSource timestampSource,
             @Nullable BiFunction<TracedVote, MultiSubscriptionElement, AuthorizationDecision> perSubTraceObserver) {
         val multi                 = new MultiAuthorizationDecision();
         val attributeDependencies = new AttributeDependencies();
         var undecided             = false;
         for (val element : elements) {
-            val item     = element.item();
-            val captured = capturedHeadValues.computeIfAbsent(item.subscriptionId(),
-                    ignored -> new CapturedHeadValues());
-            val ctx      = evaluationContext(pdp, item.subscription(), element.internalId())
-                    .withAttributeBindings(attributeBindings).withCapturedHeadValues(captured);
-            val result   = EvaluationLoop.captureHeadValues(captured, attributeBindings,
-                    () -> evaluateVoter(pdp.voter(), ctx), VoteResult::attributeDependencies);
+            val item   = element.item();
+            val ctx    = evaluationContext(pdp, item.subscription(), element.internalId())
+                    .withAttributeBindings(attributeBindings);
+            val result = evaluateVoter(pdp.voter(), ctx);
             attributeDependencies.merge(result.attributeDependencies());
             val vote = result.vote();
             if (undecided || vote == null) {
@@ -922,8 +886,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
                 continue;
             }
             val decision = perSubTraceObserver == null ? vote.authorizationDecision()
-                    : perSubTraceObserver.apply(buildTracedVote(result, attributeBindings, captured, timestampSource),
-                            element);
+                    : perSubTraceObserver.apply(buildTracedVote(result, attributeBindings, timestampSource), element);
             multi.setDecision(item.subscriptionId(), decision);
         }
         return new MultiEvaluation(undecided ? null : multi, attributeDependencies);

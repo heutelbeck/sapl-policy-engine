@@ -37,7 +37,7 @@ import lombok.experimental.UtilityClass;
  * functionName="time.now"</li>
  * <li>{@code subject.<pip.attr>.}: detects ATTRIBUTE context with
  * functionName="pip.attr"</li>
- * <li>{@code |<pip.attr>.}: detects ENVIRONMENT_ATTRIBUTE context</li>
+ * <li>{@code <pip.attr>.}: detects ENVIRONMENT_ATTRIBUTE context</li>
  * </ul>
  */
 @UtilityClass
@@ -49,7 +49,7 @@ public class ContextAnalyzer {
     public enum ProposalType {
         /** After a regular attribute access: `expr.<attr>` */
         ATTRIBUTE,
-        /** After an environment attribute: `|<attr>` */
+        /** After an environment attribute: `<attr>` */
         ENVIRONMENT_ATTRIBUTE,
         /** After a function call: `func()` */
         FUNCTION,
@@ -215,7 +215,7 @@ public class ContextAnalyzer {
     /**
      * Extracts the attribute name before a closing angle bracket.
      * Handles both regular attributes `.<attr>` and environment attributes
-     * `|<attr>`.
+     * `<attr>`.
      */
     private static AttributeResult extractAttributeNameBeforeGT(List<Token> tokens, Token gtToken) {
         val gtIndex = gtToken.getTokenIndex();
@@ -240,14 +240,22 @@ public class ContextAnalyzer {
             if (token.getChannel() == Token.HIDDEN_CHANNEL) {
                 continue;
             }
-            val isLt     = token.getType() == SAPLLexer.LT;
-            val isPipeLt = token.getType() == SAPLLexer.PIPE_LT;
-            if (isLt || isPipeLt) {
-                val type = isPipeLt ? ProposalType.ENVIRONMENT_ATTRIBUTE : ProposalType.ATTRIBUTE;
+            if (token.getType() == SAPLLexer.LT) {
+                val type = followsDot(tokens, i) ? ProposalType.ATTRIBUTE : ProposalType.ENVIRONMENT_ATTRIBUTE;
                 return new BracketInfo(i, type);
             }
         }
         return new BracketInfo(-1, ProposalType.INDETERMINATE);
+    }
+
+    private static boolean followsDot(List<Token> tokens, int index) {
+        for (var i = index - 1; i >= 0; i--) {
+            val token = tokens.get(i);
+            if (token.getChannel() != Token.HIDDEN_CHANNEL) {
+                return token.getType() == SAPLLexer.DOT;
+            }
+        }
+        return false;
     }
 
     private static String collectAttributeName(List<Token> tokens, int ltIndex, int gtIndex) {

@@ -40,7 +40,6 @@ import io.sapl.grammar.antlr.SAPLParser.ArrayContext;
 import io.sapl.grammar.antlr.SAPLParser.ArraySlicingStepContext;
 import io.sapl.grammar.antlr.SAPLParser.AttributeFinderStepContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentAttributeContext;
-import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentHeadAttributeContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicExpressionContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicFunctionContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicGroupContext;
@@ -62,7 +61,6 @@ import io.sapl.grammar.antlr.SAPLParser.FilterExtendedContext;
 import io.sapl.grammar.antlr.SAPLParser.FilterSimpleContext;
 import io.sapl.grammar.antlr.SAPLParser.FilterStatementContext;
 import io.sapl.grammar.antlr.SAPLParser.FunctionIdentifierContext;
-import io.sapl.grammar.antlr.SAPLParser.HeadAttributeFinderStepContext;
 import io.sapl.grammar.antlr.SAPLParser.ImportStatementContext;
 import io.sapl.grammar.antlr.SAPLParser.IndexUnionStepContext;
 import io.sapl.grammar.antlr.SAPLParser.LazyAndContext;
@@ -408,22 +406,6 @@ class SAPLFormattingVisitor extends SAPLParserBaseVisitor<String> {
     }
 
     @Override
-    public String visitBasicEnvironmentHeadAttribute(BasicEnvironmentHeadAttributeContext ctx) {
-        val sb = new StringBuilder();
-        sb.append("|<");
-        sb.append(visitFunctionIdentifier(ctx.functionIdentifier()));
-        if (ctx.arguments() != null) {
-            sb.append(visitArguments(ctx.arguments()));
-        }
-        if (ctx.attributeFinderOptions != null) {
-            sb.append('[').append(visit(ctx.attributeFinderOptions)).append(']');
-        }
-        sb.append('>');
-        appendSteps(sb, ctx.step());
-        return sb.toString();
-    }
-
-    @Override
     public String visitBasicIdentifier(BasicIdentifierContext ctx) {
         val sb = new StringBuilder();
         sb.append(ctx.saplId().getText());
@@ -676,20 +658,6 @@ class SAPLFormattingVisitor extends SAPLParserBaseVisitor<String> {
     @Override
     public String visitAttributeFinderStep(AttributeFinderStepContext ctx) {
         val sb = new StringBuilder("<");
-        sb.append(visitFunctionIdentifier(ctx.functionIdentifier()));
-        if (ctx.arguments() != null) {
-            sb.append(visitArguments(ctx.arguments()));
-        }
-        if (ctx.attributeFinderOptions != null) {
-            sb.append('[').append(visit(ctx.attributeFinderOptions)).append(']');
-        }
-        sb.append('>');
-        return sb.toString();
-    }
-
-    @Override
-    public String visitHeadAttributeFinderStep(HeadAttributeFinderStepContext ctx) {
-        val sb = new StringBuilder("|<");
         sb.append(visitFunctionIdentifier(ctx.functionIdentifier()));
         if (ctx.arguments() != null) {
             sb.append(visitArguments(ctx.arguments()));

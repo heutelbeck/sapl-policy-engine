@@ -26,7 +26,6 @@ import io.sapl.api.stream.Stream;
 import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.attributes.broker.EvaluationLoop;
 import lombok.experimental.UtilityClass;
-import io.sapl.api.model.CapturedHeadValues;
 import io.sapl.api.model.StreamEvaluation;
 import lombok.val;
 
@@ -71,18 +70,13 @@ public class ExpressionEvaluator {
             return stream;
         }
 
-        val capturedHeadValues = new CapturedHeadValues();
-        val loop               = EvaluationLoop.start(broker, "vt-eval-" + UUID.randomUUID(),
-                bindings -> EvaluationLoop.captureHeadValues(capturedHeadValues, bindings,
-                        () -> streamOp.evaluate(
-                                baseCtx.withAttributeBindings(bindings).withCapturedHeadValues(capturedHeadValues)),
-                        StreamEvaluation::attributeDependencies),
+        val loop = EvaluationLoop.start(broker, "vt-eval-" + UUID.randomUUID(),
+                bindings -> streamOp.evaluate(baseCtx.withAttributeBindings(bindings)),
                 StreamEvaluation::attributeDependencies, (evaluation, bindings) -> {
-                                           if (evaluation.result() instanceof Value value) {
-                                               stream.put(value);
-                                           }
-                                       },
-                failure -> stream.complete(), stream::complete);
+                    if (evaluation.result() instanceof Value value) {
+                        stream.put(value);
+                    }
+                }, failure -> stream.complete(), stream::complete);
         stream.onClose(loop::close);
         return stream;
     }

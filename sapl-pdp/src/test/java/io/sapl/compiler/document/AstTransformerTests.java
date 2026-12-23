@@ -364,8 +364,7 @@ class AstTransformerTests {
 
         static Stream<Arguments> usesOfAnImportWithThreeSegments() {
             return Stream.of(arguments("function call", "c(1)"), arguments("environment attribute", "<c>"),
-                    arguments("attribute step", "subject.<c>"), arguments("head attribute", "|<c>"),
-                    arguments("simple filter", "subject |- c"));
+                    arguments("attribute step", "subject.<c>"), arguments("simple filter", "subject |- c"));
         }
 
         @Test
