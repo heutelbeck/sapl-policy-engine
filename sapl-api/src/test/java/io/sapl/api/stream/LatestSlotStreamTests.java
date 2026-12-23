@@ -23,6 +23,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -122,6 +123,17 @@ class LatestSlotStreamTests {
 
         assertThat(callCount).hasValue(1);
         assertThat(stream.tryNext()).isEqualTo(Poll.done());
+    }
+
+    @Test
+    @DisplayName("close discards a value that was never read")
+    void whenCloseWithUnreadValueThenNothingIsDelivered() throws InterruptedException {
+        val stream = new LatestSlotStream<String>();
+        stream.put("unread");
+
+        stream.close();
+
+        assertThat(Arrays.asList(stream.tryNext(), stream.awaitNext())).containsExactly(Poll.done(), null);
     }
 
     @Test

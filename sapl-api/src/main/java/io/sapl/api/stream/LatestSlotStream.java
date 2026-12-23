@@ -29,7 +29,9 @@ import lombok.val;
  * Producer-facing {@link Stream} backed by a single-slot, latest-wins
  * mailbox. Producers push values via {@link #put(Object)}. A lagging
  * consumer reads only the latest. Producers signal end-of-stream via
- * {@link #complete()} or via {@link #close()}.
+ * {@link #complete()} or via {@link #close()}. A value that is unread at
+ * {@link #complete()} is still delivered. A value that is unread at
+ * {@link #close()} is discarded.
  * <p>
  * Coordination uses {@link ReentrantLock} + {@link Condition} rather
  * than {@code synchronized} + {@code Object.wait()} so a virtual-thread
@@ -147,8 +149,21 @@ public final class LatestSlotStream<T> implements Stream<T> {
     @Override
     public void close() {
         if (closed.compareAndSet(false, true)) {
-            complete();
+            discardAndComplete();
             closeAction.run();
+        }
+    }
+
+    private void discardAndComplete() {
+        lock.lock();
+        try {
+            value         = null;
+            hasValue      = false;
+            lastDelivered = null;
+            completed     = true;
+            slotReady.signalAll();
+        } finally {
+            lock.unlock();
         }
     }
 

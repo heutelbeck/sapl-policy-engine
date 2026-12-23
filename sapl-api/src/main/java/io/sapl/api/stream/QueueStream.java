@@ -27,8 +27,9 @@ import lombok.val;
 /**
  * Producer-facing {@link Stream} backed by an unbounded FIFO queue.
  * Every value pushed via {@link #put(Object)} is delivered to the
- * consumer. No value is dropped. Use when ordered, full-fidelity
- * delivery is required and the consumer can keep up.
+ * consumer. No value is dropped while the stream is open. Values that
+ * are unread at {@link #close()} are discarded. Use when ordered,
+ * full-fidelity delivery is required and the consumer can keep up.
  * <p>
  * Single producer, single consumer. Producers signal end-of-stream
  * via {@link #complete()} or via {@link #close()}. Subsequent
@@ -113,7 +114,9 @@ public final class QueueStream<T> implements Stream<T> {
     @Override
     public void close() {
         if (closed.compareAndSet(false, true)) {
-            complete();
+            completed = true;
+            queue.clear();
+            queue.add(COMPLETION_SENTINEL);
             closeAction.run();
         }
     }

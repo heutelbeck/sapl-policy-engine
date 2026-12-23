@@ -22,6 +22,7 @@ import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -97,5 +98,16 @@ class QueueStreamTests {
         stream.close();
 
         assertThat(callCount).hasValue(1);
+    }
+
+    @Test
+    @DisplayName("close discards a value that was never read")
+    void whenCloseWithUnreadValueThenNothingIsDelivered() throws InterruptedException {
+        val stream = new QueueStream<String>();
+        stream.put("unread");
+
+        stream.close();
+
+        assertThat(Arrays.asList(stream.tryNext(), stream.awaitNext())).containsExactly(Poll.done(), null);
     }
 }
