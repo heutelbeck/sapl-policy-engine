@@ -826,7 +826,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * @param timestampSource the source of the timestamp of the vote
      * @return the traced vote
      */
-    public static TracedVote buildTracedVote(VoteResult result,
+    private static TracedVote buildTracedVote(VoteResult result,
             Map<AttributeFinderInvocation, AttributeBinding> attributeBindings, CapturedHeadValues capturedHeadValues,
             InstantSource timestampSource) {
         return new TracedVote(result.vote(), timestampSource.instant(), result.attributeDependencies().reads(),
@@ -864,7 +864,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * @param attributeDependencies the dependencies of all contained
      * authorization subscriptions together
      */
-    public record MultiEvaluation(
+    private record MultiEvaluation(
             @Nullable MultiAuthorizationDecision decision,
             AttributeDependencies attributeDependencies) {}
 
@@ -890,7 +890,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * @return the decisions and the dependencies of all contained authorization
      * subscriptions
      */
-    public static MultiEvaluation evaluateAll(List<IdentifiableAuthorizationSubscription> items, CompiledPdp pdp,
+    private static MultiEvaluation evaluateAll(List<IdentifiableAuthorizationSubscription> items, CompiledPdp pdp,
             String subscriptionId, Map<AttributeFinderInvocation, AttributeBinding> attributeBindings,
             Map<String, CapturedHeadValues> capturedHeadValues, InstantSource timestampSource,
             @Nullable BiFunction<TracedVote, IdentifiableAuthorizationSubscription, AuthorizationDecision> perSubTraceObserver) {
@@ -1077,7 +1077,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * @param subscriptionId the id of the subscription
      * @return the evaluation context
      */
-    public static EvaluationContext evaluationContext(CompiledPdp pdp, AuthorizationSubscription sub,
+    private static EvaluationContext evaluationContext(CompiledPdp pdp, AuthorizationSubscription sub,
             String subscriptionId) {
         return EvaluationContext.of(pdp.metadata().pdpId(), pdp.metadata().configurationId(), subscriptionId, sub);
     }
@@ -1104,7 +1104,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * @param pdpId the id of the PDP configuration
      * @return the INDETERMINATE vote that names the missing configuration
      */
-    public static Vote noConfigurationVote(String pdpId) {
+    private static Vote noConfigurationVote(String pdpId) {
         val metadata = new PdpVoterMetadata("no-configuration", pdpId, "none", null, Outcome.PERMIT_OR_DENY, false);
         return Vote.error(new ErrorValue(ERROR_NO_PDP_CONFIGURATION.formatted(pdpId)), metadata);
     }
@@ -1117,7 +1117,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * @param timestampSource the source of the timestamp of the vote
      * @return the traced vote
      */
-    public static TracedVote tracedNoConfiguration(String pdpId, InstantSource timestampSource) {
+    private static TracedVote tracedNoConfiguration(String pdpId, InstantSource timestampSource) {
         return TracedVote.of(noConfigurationVote(pdpId), timestampSource.instant());
     }
 
@@ -1130,7 +1130,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * @param message the message of the error
      * @return the INDETERMINATE vote
      */
-    public static Vote errorVote(CompiledPdp pdp, String message) {
+    private static Vote errorVote(CompiledPdp pdp, String message) {
         return Vote.error(new ErrorValue(message), pdp.metadata());
     }
 
@@ -1146,7 +1146,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * @param sub the authorization subscription
      * @param pdpId the id of the PDP configuration
      */
-    public static void notifyOnSubscribe(List<SubscriptionLifecycleListener> listeners, String subscriptionId,
+    static void notifyOnSubscribe(List<SubscriptionLifecycleListener> listeners, String subscriptionId,
             AuthorizationSubscription sub, String pdpId) {
         for (val listener : listeners) {
             try {
@@ -1165,7 +1165,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * @param listeners the listeners
      * @param subscriptionId the id of the subscription
      */
-    public static void notifyOnUnsubscribe(List<SubscriptionLifecycleListener> listeners, String subscriptionId) {
+    static void notifyOnUnsubscribe(List<SubscriptionLifecycleListener> listeners, String subscriptionId) {
         for (val listener : listeners) {
             try {
                 listener.onUnsubscribe(subscriptionId);
@@ -1191,7 +1191,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * @return the decision, or INDETERMINATE if an interceptor overflowed the
      * stack on it
      */
-    public static AuthorizationDecision dispatchDecisionObservers(List<DecisionInterceptor> interceptors,
+    private static AuthorizationDecision dispatchDecisionObservers(List<DecisionInterceptor> interceptors,
             TracedDecision decision, Instant timestamp, String subscriptionId, AuthorizationSubscription sub) {
         var overflowed = false;
         for (val interceptor : interceptors) {
