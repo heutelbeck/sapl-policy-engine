@@ -19,9 +19,11 @@ package io.sapl.compiler.index.smtdd;
 
 import io.sapl.api.model.BooleanFormula;
 import io.sapl.api.model.BooleanFormula.*;
+import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.Value;
 import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.compiler.index.IndexSizeLimitExceededException;
+import io.sapl.compiler.index.smtdd.ConstantComparisonGroup.CandidatesPerChild;
 import io.sapl.compiler.index.smtdd.SmtddNode.*;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +31,7 @@ import lombok.val;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
+import java.util.function.Consumer;
 
 import static io.sapl.compiler.index.smtdd.SmtddNode.*;
 
@@ -91,7 +94,7 @@ public class SmtddBuilder {
         allFormulas.set(0, formulaCount);
 
         val diagrams = new FormulaDiagrams(formulaDiagrams, formulaLevels, table);
-        val root     = buildGroupedComparisonNodes(order, 0, 0, allFormulas, diagrams, maxIndexNodes, maxIndexDepth);
+        val root     = buildGroupedComparisonNodes(order, allFormulas, diagrams, maxIndexNodes, maxIndexDepth);
 
         log.debug("SMTDD: construction complete ({} nodes in table)", table.size());
         return root;
@@ -106,51 +109,113 @@ public class SmtddBuilder {
             List<BitSet> formulaLevels,
             SmtddUniqueTable table) {}
 
-    // nodesOnPath is the number of grouped comparison nodes above the node that is built.
-    private static SmtddNode buildGroupedComparisonNodes(EvaluationOrder order, int level, int nodesOnPath,
-            BitSet candidateFormulas, FormulaDiagrams diagrams, int maxIndexNodes, int maxIndexDepth) {
+    // The nodes whose children are still built are held in a list and not on the call
+    // stack. The stack in use grows neither with the number of operands nor with the number
+    // of grouped comparison nodes below each other.
+    private static SmtddNode buildGroupedComparisonNodes(EvaluationOrder order, BitSet candidateFormulas,
+            FormulaDiagrams diagrams, int maxIndexNodes, int maxIndexDepth) {
+        val table     = diagrams.table();
+        val openNodes = new ArrayDeque<OpenGroupedComparisonNode>();
+        var built     = descendToMergedFormulaDiagrams(order, 0, candidateFormulas, openNodes, diagrams, maxIndexNodes,
+                maxIndexDepth);
+        while (!openNodes.isEmpty()) {
+            val parent = openNodes.peek();
+            if (parent.accept(built)) {
+                built = descendToMergedFormulaDiagrams(order, parent.level + 1, parent.awaitedCandidateFormulas(),
+                        openNodes, diagrams, maxIndexNodes, maxIndexDepth);
+            } else {
+                openNodes.pop();
+                table.countGroupedComparisonNode();
+                checkNodeCount(table, maxIndexNodes);
+                built = parent.toNode();
+            }
+        }
+        return built;
+    }
 
-        if (level >= order.operandCount()) {
-            return mergeFormulaDiagrams(candidateFormulas, nodesOnPath, diagrams, maxIndexNodes, maxIndexDepth);
+    // Opens a grouped comparison node for every group from the level on that splits the
+    // candidate formulas, continues each time with its first child, and merges the formula
+    // diagrams of the candidate formulas that are left after the last group. The open nodes
+    // are the grouped comparison nodes above the result.
+    private static SmtddNode descendToMergedFormulaDiagrams(EvaluationOrder order, int fromLevel,
+            BitSet fromCandidateFormulas, Deque<OpenGroupedComparisonNode> openNodes, FormulaDiagrams diagrams,
+            int maxIndexNodes, int maxIndexDepth) {
+        var candidateFormulas = fromCandidateFormulas;
+        for (var level = fromLevel; level < order.operandCount(); level++) {
+            val group              = order.groupAt(level);
+            val candidatesPerChild = group.candidatesPerChild(candidateFormulas);
+            if (!candidatesPerChild.doesNotSplit(candidateFormulas)) {
+                // Every evaluation path through the node is at least this long, so a diagram
+                // that is refused here would be refused below the node as well.
+                checkDepth(openNodes.size() + 1, maxIndexDepth);
+                log.debug("SMTDD: grouped comparison node (level {} of {} operands): {} constants", level,
+                        order.operandCount(), candidatesPerChild.constantChildCandidates().size());
+                val openNode = new OpenGroupedComparisonNode(level, group.getOperand(), candidatesPerChild);
+                openNodes.push(openNode);
+                candidateFormulas = openNode.awaitedCandidateFormulas();
+            }
+        }
+        return mergeFormulaDiagrams(candidateFormulas, openNodes.size(), diagrams, maxIndexNodes, maxIndexDepth);
+    }
+
+    // A child that is not built yet, with the place its diagram goes to.
+    private record PendingChild(BitSet candidateFormulas, Consumer<SmtddNode> place) {}
+
+    // A grouped comparison node whose children are not all built. The children of the
+    // constants are built first, then the default child, then the error child.
+    private static final class OpenGroupedComparisonNode {
+
+        private final int                   level;
+        private final PureOperator          operand;
+        private final CandidatesPerChild    candidatesPerChild;
+        private final Deque<PendingChild>   remainingChildren = new ArrayDeque<>();
+        private final Map<Value, SmtddNode> constantChildren  = new HashMap<>();
+        private SmtddNode                   defaultChild      = SmtddUniqueTable.EMPTY;
+        private SmtddNode                   errorChild        = SmtddUniqueTable.EMPTY;
+        private PendingChild                awaitedChild;
+
+        OpenGroupedComparisonNode(int level, PureOperator operand, CandidatesPerChild candidatesPerChild) {
+            this.level              = level;
+            this.operand            = operand;
+            this.candidatesPerChild = candidatesPerChild;
+            for (val entry : candidatesPerChild.constantChildCandidates().entrySet()) {
+                remainingChildren
+                        .add(new PendingChild(entry.getValue(), child -> constantChildren.put(entry.getKey(), child)));
+            }
+            remainingChildren.add(new PendingChild(candidatesPerChild.defaultChildCandidates(), child -> {
+                defaultChild = child;
+                errorChild   = child;
+            }));
+            // An error of the operand takes every formula that compares it out of the
+            // diagram. The error child decides the formulas that do not compare it. A
+            // formula that only excludes constants is a candidate of the default child
+            // and none of the error child, so the two differ where such a formula exists.
+            if (!candidatesPerChild.unconstrainedFormulas().equals(candidatesPerChild.defaultChildCandidates())) {
+                remainingChildren
+                        .add(new PendingChild(candidatesPerChild.unconstrainedFormulas(), child -> errorChild = child));
+            }
+            awaitedChild = remainingChildren.remove();
         }
 
-        val group              = order.groupAt(level);
-        val candidatesPerChild = group.candidatesPerChild(candidateFormulas);
-
-        if (candidatesPerChild.doesNotSplit(candidateFormulas)) {
-            return buildGroupedComparisonNodes(order, level + 1, nodesOnPath, candidateFormulas, diagrams,
-                    maxIndexNodes, maxIndexDepth);
+        BitSet awaitedCandidateFormulas() {
+            return awaitedChild.candidateFormulas();
         }
 
-        log.debug("SMTDD: grouped comparison node (level {} of {} operands): {} constants", level, order.operandCount(),
-                candidatesPerChild.constantChildCandidates().size());
-
-        val constantChildren = new HashMap<Value, SmtddNode>();
-        for (val entry : candidatesPerChild.constantChildCandidates().entrySet()) {
-            constantChildren.put(entry.getKey(), buildGroupedComparisonNodes(order, level + 1, nodesOnPath + 1,
-                    entry.getValue(), diagrams, maxIndexNodes, maxIndexDepth));
+        // Takes the diagram of the child that was built. Returns whether a further child
+        // is to be built, which is then the awaited one.
+        boolean accept(SmtddNode child) {
+            awaitedChild.place().accept(child);
+            if (remainingChildren.isEmpty()) {
+                return false;
+            }
+            awaitedChild = remainingChildren.remove();
+            return true;
         }
 
-        val defaultChild = buildGroupedComparisonNodes(order, level + 1, nodesOnPath + 1,
-                candidatesPerChild.defaultChildCandidates(), diagrams, maxIndexNodes, maxIndexDepth);
-
-        // An error of the operand takes every formula that compares it out of the
-        // diagram. The error child decides the formulas that do not compare it. A
-        // formula that only excludes constants is a candidate of the default child
-        // and none of the error child, so the two differ where such a formula exists.
-        SmtddNode errorChild;
-        if (candidatesPerChild.unconstrainedFormulas().equals(candidatesPerChild.defaultChildCandidates())) {
-            errorChild = defaultChild;
-        } else {
-            errorChild = buildGroupedComparisonNodes(order, level + 1, nodesOnPath + 1,
-                    candidatesPerChild.unconstrainedFormulas(), diagrams, maxIndexNodes, maxIndexDepth);
+        SmtddNode toNode() {
+            return new GroupedComparisonNode(level, operand, constantChildren, defaultChild, errorChild,
+                    candidatesPerChild.errorFallbackFormulas(), candidatesPerChild.invalidKeyFallbackFormulas());
         }
-
-        val table = diagrams.table();
-        table.countGroupedComparisonNode();
-        checkNodeCount(table, maxIndexNodes);
-        return new GroupedComparisonNode(level, group.getOperand(), constantChildren, defaultChild, errorChild,
-                candidatesPerChild.errorFallbackFormulas(), candidatesPerChild.invalidKeyFallbackFormulas());
     }
 
     private static SmtddNode mergeFormulaDiagrams(BitSet candidateFormulas, int nodesOnPath, FormulaDiagrams diagrams,

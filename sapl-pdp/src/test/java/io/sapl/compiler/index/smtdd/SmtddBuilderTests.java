@@ -40,6 +40,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
@@ -395,6 +396,60 @@ class SmtddBuilderTests {
                             List.<BooleanFormula>of(
                                     new And(new Atom(eqPredicate(operand, Value.of("a"))), atom(1L), atom(2L)),
                                     new And(new Atom(eqPredicate(operand, Value.of("b"))), atom(3L), atom(4L)))));
+        }
+
+        private static final int ONE_MEBIBYTE = 1024 * 1024;
+
+        // What building the diagram threw on a thread with a stack of this size.
+        private static Throwable thrownOnAStackOf(int stackBytes, List<BooleanFormula> formulas, int maxIndexDepth)
+                throws InterruptedException {
+            val order  = orderOf(formulas);
+            val thrown = new AtomicReference<Throwable>();
+            val thread = new Thread(null, () -> SmtddBuilder.build(order, formulas, 0, maxIndexDepth), "smtdd-build",
+                    stackBytes);
+            thread.setUncaughtExceptionHandler((failedThread, throwable) -> thrown.set(throwable));
+            thread.start();
+            thread.join();
+            return thrown.get();
+        }
+
+        // Two formulas per operand below one constant of a root operand. Below every other
+        // constant the operand splits no candidate formulas.
+        private static List<BooleanFormula> operandsThatSplitBelowOneConstantOnly(int operands) {
+            val root     = stubOperand(7L);
+            val formulas = new ArrayList<BooleanFormula>();
+            for (var operand = 1; operand <= operands; operand++) {
+                val belowConstant = new Atom(eqPredicate(root, Value.of("v" + operand)));
+                for (val constant : List.of("a", "b")) {
+                    formulas.add(new And(belowConstant,
+                            new Atom(eqPredicate(stubOperand(100L * operand), Value.of(constant)))));
+                }
+            }
+            return formulas;
+        }
+
+        @Test
+        @DisplayName("grouped comparison nodes nested as deep as the largest limit are built on a stack of 1 MiB")
+        void whenGroupedComparisonNodesAreNestedAsDeepAsTheLargestLimitThenTheDiagramIsBuiltOnASmallStack()
+                throws InterruptedException {
+            val depth = CompilerOptions.MAX_INDEX_DEPTH_LIMIT;
+            assertThat(thrownOnAStackOf(ONE_MEBIBYTE, comparisonsOf(depth), depth)).isNull();
+        }
+
+        @Test
+        @DisplayName("grouped comparison nodes nested far deeper than the limit are refused on a stack of 1 MiB")
+        void whenGroupedComparisonNodesAreNestedFarDeeperThanTheLimitThenTheDiagramIsRefusedOnASmallStack()
+                throws InterruptedException {
+            val limit = CompilerOptions.DEFAULTS.maxIndexDepth();
+            assertThat(thrownOnAStackOf(ONE_MEBIBYTE, comparisonsOf(20 * limit), limit))
+                    .isInstanceOf(IndexSizeLimitExceededException.class);
+        }
+
+        @Test
+        @DisplayName("operands that split no candidate formulas take no stack")
+        void whenMostOperandsSplitNoCandidateFormulasThenTheDiagramIsBuiltOnASmallStack() throws InterruptedException {
+            val formulas = operandsThatSplitBelowOneConstantOnly(2000);
+            assertThat(thrownOnAStackOf(ONE_MEBIBYTE / 4, formulas, CompilerOptions.DEFAULTS.maxIndexDepth())).isNull();
         }
     }
 
